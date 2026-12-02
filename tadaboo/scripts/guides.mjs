@@ -96,7 +96,7 @@ export function buildGuides({ entries, T, D, P, SITE_URL, inr, esc, stockDay, VI
       body() {
         const b = bags.filter((e) => e.d.price <= 200).sort(byPrice), it = items.filter((e) => e.d.price <= 100 && has(e, "return", "crafty", "school")).sort(byPrice).slice(0, 8);
         this.desc = `Return gifts under ₹200 for kids' birthday parties: ${b.length ? `ready-packed bags from ${inr(b[0].d.price)}, ` : ""}pens, erasers and craft sets${it.length ? ` from ${inr(it[0].d.price)}` : ""}. Delivered anywhere in India.`;
-        return [sumTable([...b.map((e) => e.d.price), ...it.slice(0, 2).map((e) => e.d.price)].sort((x, y) => x - y), [10, 20, 30]),
+        return [sumTable([...b.map((e) => e.d.price), ...it.slice(0, 2).map((e) => e.d.price)].sort((x, y) => x - y), [5, 10, 15]),
           section("Ready-packed bags under ₹200", "Open the box, hand them out. Every order comes with a thank-you card and a bookmark.", b),
           section("Single gifts under ₹100", `One useful thing beats five forgettable ones. Mix any of these; every order needs at least ${inr(T.minOrder)} of items before delivery, which a party order crosses easily.`, it),
           `<p><a class="cta" href="/#shop">See everything in the shop</a></p>`];

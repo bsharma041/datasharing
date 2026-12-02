@@ -976,6 +976,7 @@ footer .myo{background:none;border:0;cursor:pointer;font:inherit;font-weight:600
 .minis img{width:54px;height:54px;object-fit:cover;border-radius:12px;border:2px solid var(--card);background:var(--card)}
 .line .stepper{background:var(--card)}
 /* WhatsApp chat: floating button, and the chat panel that carries the bag. */
+.capwa{color:var(--wa);font-weight:600;text-decoration:underline;text-underline-offset:3px}
 .wafab{position:fixed;right:max(16px,env(safe-area-inset-right,0px));bottom:calc(20px + env(safe-area-inset-bottom,0px));z-index:34;display:inline-flex;align-items:center;gap:8px;min-height:52px;padding:0 18px 0 14px;border-radius:999px;border:0;background:var(--wa);color:#fff;font-weight:600;box-shadow:0 10px 26px rgba(15,122,63,.35);cursor:pointer}
 .wafab svg{width:24px;height:24px}
 @media (max-width:900px){.wafab{bottom:calc(16px + env(safe-area-inset-bottom,0px));padding:0 14px}.wafab .l{display:none}
@@ -1994,7 +1995,7 @@ footer .myo{background:none;border:0;cursor:pointer;font:inherit;font-weight:600
       ${bl.length ? `<span class="group-t">Gift bags</span>${bl.map(bline).join("")}` : ""}
       ${pl.length ? `<span class="group-t">Single items</span>${pl.map(([k, n]) => { const p = P[k.slice(2)]; return line(k, n, thumb(p.id), p.name, p.price); }).join("")}` : ""}
       ${!m.done || pl.length ? `<div class="meter${m.done ? " done" : ""}"><span class="bar"><i style="width:${m.pct}%"></i></span><span>${m.msg}</span></div>` : ""}
-      ${bagTotal() >= BULK_BAGS - 1 ? `<p class="small">19 bags is the most per website order. Need 20 or more? <a href="${BULK_WA}" target="_blank" rel="noopener">Bulk order on WhatsApp</a></p>` : ""}
+      ${bagTotal() >= BULK_BAGS - 1 ? `<p class="small">19 bags is the most per website order. Need 20 or more? <a class="capwa" href="${BULK_WA}" target="_blank" rel="noopener">Bulk order on WhatsApp</a></p>` : ""}
       <div class="totals" id="totals">${totalsHtml()}</div>
       <form class="form" id="oform" autocomplete="on">
         <label>Your name<input id="f-name" name="name" value="${esc(form.name || "")}" autocomplete="name"></label>
@@ -2176,7 +2177,7 @@ footer .myo{background:none;border:0;cursor:pointer;font:inherit;font-weight:600
     } catch {}
     placing = false;
     if (!ok) {
-      btn.disabled = false; btn.textContent = "Try placing it again"; btn.classList.add("line"); btn.hidden = bulkNo;   // bulk: WhatsApp only $("#sendWa").className = "btn"; $("#sendWa").textContent = "Send this order on WhatsApp";
+      btn.disabled = false; btn.textContent = "Try placing it again"; btn.classList.add("line"); btn.hidden = bulkNo; $("#sendWa").className = "btn"; $("#sendWa").textContent = "Send this order on WhatsApp";   // bulk: WhatsApp only
       err.textContent = bulkNo ? BULK_MSG + " Send this order on WhatsApp and we'll arrange it." : "We couldn't place your order online just now. Your bag is saved: please send it on WhatsApp instead.";
       err.hidden = false; $("#sendWa").focus(); return;
     }
