@@ -359,6 +359,7 @@ TadaBoo sells stationery and ready-to-gift bags in India. Shoppers pick a ready-
 - Gift bags: ${bagPrices.length} ready-made gift bags, priced from ${inr(Math.min(...bagPrices))} to ${inr(Math.max(...bagPrices))} (Indian rupees, INR). They cover Back to School, return gifts, themed bags for boys and girls, craft and colouring, and birthday hampers.
 - Shop: ${nP} products (${(T.categories || []).map((c) => c.name).join("; ")}).
 - Minimum order: every order needs items (gift bags included) worth at least ${inr(T.minOrder)}, before delivery.
+- Bulk orders: for 10 or more of a bag, or more than the shop shows in stock, WhatsApp ${T.phone}. The shop confirms quantity, price, any similar swaps (same type and value) and the delivery date before payment. See https://www.tadaboo.com/policies#bulk
 - Colours, characters or designs may vary with availability. The product type and value always stay the same.
 - Every order comes with a thank-you card and a TadaBoo bookmark.
 

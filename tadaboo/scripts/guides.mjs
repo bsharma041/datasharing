@@ -120,8 +120,8 @@ export function buildGuides({ entries, T, D, P, SITE_URL, inr, esc, stockDay, VI
   <p>Our gift bags are packed in small batches, so the shop may show fewer than 30 of one bag. WhatsApp us the bag and the date, and we will tell you what we can do.</p>
   <p><a class="cta" href="${wa}?text=${encodeURIComponent("Hi TadaBoo! I need return gifts for a class of 30.")}" target="_blank" rel="noopener">WhatsApp us about 30 bags</a><a class="cta line" href="/#bags">See gift bags</a></p>`];
       },
-      tips: ["<b>Count the teachers too.</b> Order 32 or 33, not 30.", "<b>Check the school's rules.</b> Some classes ask for no food and no toys. Stationery is usually welcome.", `<b>Order two to three weeks ahead.</b> Delivery takes ${days}, and big orders may need time to pack.`],
-      faq: [["Can you send more than what the shop shows?", `Sometimes, with notice. WhatsApp us on ${T.phone} with the item, the number and your date.`]] },
+      tips: ["<b>Count the teachers too.</b> Order 32 or 33, not 30.", "<b>Check the school's rules.</b> Some classes ask for no food and no toys. Stationery is usually welcome.", `<b>Order two to three weeks ahead.</b> Delivery takes ${days}. For bulk orders, we confirm the delivery date on WhatsApp.`],
+      faq: [] },
 
     { slug: "birthday-gifts-for-girls", published: "2026-11-11", image: "crystal-unicorn-pen",
       h1: "Birthday gifts for girls who love cute stationery", title: "Birthday gifts for girls",
