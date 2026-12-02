@@ -457,7 +457,7 @@ async function placeOrder(req, env, origin, ctx) {
   if (missing.length) return json({ success: false, error: 'Missing fields', fields: missing }, 422, h);
   const id = fields.order_id.trim();
   if (!/^TB-\d{6}-[A-Z0-9]{4}$/.test(id) || !fields.order_code.startsWith(`TB1|${id}|`)) return json({ success: false, error: 'Bad order code' }, 422, h);
-  if (bagCount(fields.order_code) >= BULK_BAGS) return json({ success: false, error: '20 or more bags is a bulk order. Please WhatsApp us.', bulk: true }, 422, h);
+  if (bagCount(fields.order_code) >= BULK_BAGS) return json({ success: false, error: '20+ bags is a bulk order. WhatsApp us.', bulk: true }, 422, h);
 
   const ip = req.headers.get('cf-connecting-ip') || 'unknown';
   const rlKey = `rl:${ip}:${new Date().toISOString().slice(0, 13)}`;

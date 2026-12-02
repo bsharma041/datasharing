@@ -69,7 +69,7 @@ export function buildGuides({ entries, T, D, P, SITE_URL, inr, esc, stockDay, VI
     ["Is delivery free?", `Items worth ${inr(free)} or more ship free. Smaller orders pay ${inr(D.rates.india)}, or ${inr(D.rates.remote)} to the North East. Bulk orders (20 or more bags) pay packaging and delivery separately.`],
     ["How long does delivery take?", `${days} to anywhere in India. For a party, order two weeks ahead.`],
     ["Will it look exactly like the photo?", "Colours, characters or designs may vary with availability. The product type and value stay the same."],
-    ["Can I order in bulk, like return gifts for a whole class?", `Yes. 20 or more bags is a bulk order. Need more of a bag than the shop shows, but fewer than 20? That's a special order. For either, WhatsApp us on ${T.phone} with the bags, how many you need and your party date. Before you pay, we confirm the quantity, the price of the bags and the delivery date. If an exact item isn't available, we suggest a similar one of the same type and value. For bulk orders, we tell you roughly what packaging and delivery will cost before you pay for the bags. Once your package is ready, we confirm the exact amount and send a second payment link. If the final charge is more than the estimate, you can cancel and we refund the bags in full. The 2-hour cancellation window starts when you pay for the bags.`],
+    ["Can I order in bulk, like return gifts for a whole class?", `Yes. 20 or more bags is a bulk order. Need more of a bag than the shop shows, and your whole order is under 20 bags? That's a special order. For either, WhatsApp us on ${T.phone} with the bags, how many you need and your party date. Before you pay, we confirm the quantity, the price of the bags and the delivery date. If an exact item isn't available, we suggest a similar one of the same type and value. For bulk orders, we tell you roughly what packaging and delivery will cost before you pay for the bags. Once your package is ready, we confirm the exact amount and send a second payment link. If the final charge is more than the estimate, you can cancel and we refund the bags in full. The 2-hour cancellation window starts when you pay for the bags. If the second link isn’t paid within 24 hours, we hold your package for 7 days; after that, the order is cancelled and the bag payment isn’t refunded.`],
   ];
   const SAFE = "These are for school-going children. Many items have small parts, so they are not for children under 3.";
 
@@ -81,7 +81,7 @@ export function buildGuides({ entries, T, D, P, SITE_URL, inr, esc, stockDay, VI
       body() {
         const b = bags.filter((e) => e.d.price <= 300).sort(byPrice), it = items.filter((e) => has(e, "return") && e.d.price <= 100).sort(byPrice).slice(0, 6);
         this.desc = `20 kids, one cake, zero spare minutes? Easy return gift ideas under ₹300: ready-made bags${b.length ? ` from ${inr(b[0].d.price)}` : ""}, build your own, and when to order.`;
-        return [sumTable(b.map((e) => e.d.price), [10, 20, 30]),
+        return [sumTable(b.map((e) => e.d.price), [5, 10, 15]),
           section("Ready-made bags", "Each bag is a ready set, so no shopping trip needed. Every order comes with a thank-you card and a bookmark. Need a whole class of one bag? 20 or more is a bulk order: WhatsApp us.", b),
           `<p><a class="cta" href="/#bags">See all gift bags</a></p>`,
           section("Or build your own", `Pick single items and we pack them. Every order needs items worth at least ${inr(T.minOrder)} before delivery.`, it),
