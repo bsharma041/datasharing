@@ -284,7 +284,7 @@ ${VISIT}
     <div class="buy">${out
       ? `<a class="cta" href="https://wa.me/${T.whatsapp}?text=${encodeURIComponent(`Hi TadaBoo! Please tell me when ${e.name} is back in stock.`)}" target="_blank" rel="noopener">Tell me when it's back</a><a class="cta line" href="/?open=${e.kind}:${e.id}">See it in the shop</a>`
       : `<a class="cta" href="/?add=${e.kind}:${e.id}">Add to bag · ${inr(d.price)}</a><a class="cta line" href="https://wa.me/${T.whatsapp}?text=${encodeURIComponent(`Hi TadaBoo! A question about ${e.name}:`)}" target="_blank" rel="noopener">Ask on WhatsApp</a>`}</div>
-    ${out ? "" : `<a class="cta line bulkcta" href="https://wa.me/${T.whatsapp}?text=${encodeURIComponent(`Hi TadaBoo! I'd like a bulk order: __ × ${e.name}, needed by __.`)}" target="_blank" rel="noopener">${e.left !== null && e.left < 10 ? `${e.left} ready now · WhatsApp us for more` : "Need 10 or more? WhatsApp us"}</a>`}
+    ${out ? "" : `<a class="cta line bulkcta" href="https://wa.me/${T.whatsapp}?text=${encodeURIComponent(`Hi TadaBoo! I'd like __ × ${e.name}, needed by __.`)}" target="_blank" rel="noopener">${e.left !== null && e.left < 20 ? `${e.left} ready now · Special order on WhatsApp` : "Need 20 or more? Bulk order on WhatsApp"}</a>`}
     <p style="margin:12px 0 0"><a class="share" href="https://wa.me/?text=${encodeURIComponent(`Look at this from TadaBoo: ${e.name}, ${inr(d.price)} ${abs}?s=share`)}" target="_blank" rel="noopener">Share on WhatsApp</a></p>
     <p class="small" style="margin-top:14px">Delivered anywhere in India in ${T.deliveryDays || "7–10 days"}. Delivery ${inr(D.rates.india)} (${inr(D.rates.remote)} to the North East), free when items total ${inr(D.freeAbove)} or more. Every order comes with a thank-you card and a bookmark.</p>
     <p class="small">Colours, characters or designs may vary from the photo with availability. The product type and value stay the same. <a href="/policies#returns">Replacements and refunds</a> · Pay by UPI, card, netbanking or wallet · <a href="/about">About TadaBoo</a></p>
@@ -359,7 +359,7 @@ TadaBoo sells stationery and ready-to-gift bags in India. Shoppers pick a ready-
 - Gift bags: ${bagPrices.length} ready-made gift bags, priced from ${inr(Math.min(...bagPrices))} to ${inr(Math.max(...bagPrices))} (Indian rupees, INR). They cover Back to School, return gifts, themed bags for boys and girls, craft and colouring, and birthday hampers.
 - Shop: ${nP} products (${(T.categories || []).map((c) => c.name).join("; ")}).
 - Minimum order: every order needs items (gift bags included) worth at least ${inr(T.minOrder)}, before delivery.
-- Bulk orders: for 10 or more of a bag, or more than the shop shows in stock, WhatsApp ${T.phone}. The shop confirms quantity, price, any similar swaps (same type and value) and the delivery date before payment. See https://www.tadaboo.com/policies#bulk
+- Bulk orders: 20 or more bags. Special orders: more of a bag than the shop shows in stock, but fewer than 20 bags. For either, WhatsApp ${T.phone}. The shop confirms quantity, bag price, any similar swaps (same type and value) and the delivery date before payment. For bulk orders, packaging and delivery charges are confirmed on WhatsApp once the package is ready and paid through a second link. See https://www.tadaboo.com/policies#bulk
 - Colours, characters or designs may vary with availability. The product type and value always stay the same.
 - Every order comes with a thank-you card and a TadaBoo bookmark.
 
@@ -368,7 +368,7 @@ TadaBoo sells stationery and ready-to-gift bags in India. Shoppers pick a ready-
 - We deliver anywhere in India, in ${T.deliveryDays || "7–10 days"} from your order.
 - Orders with items worth ${inr(D.freeAbove)} or more ship free. Smaller orders pay ${inr(D.rates.india)}, or ${inr(D.rates.remote)} to the North East (Assam, Arunachal Pradesh, Manipur, Meghalaya, Mizoram, Nagaland, Sikkim and Tripura).
 - Payment is online through Razorpay: UPI, debit or credit card, netbanking or a wallet, for the order total including delivery. Orders placed on WhatsApp get a Razorpay payment link.
-- Cancelling: a website order can be cancelled in “My orders” within 2 hours of ordering, before the shop confirms it; after that, on WhatsApp any time before dispatch. Either way the full amount, including delivery, is refunded through Razorpay to the original payment method, in 5–7 working days. Dispatched orders can't be cancelled.
+- Cancelling: any order can be cancelled for a full refund within 2 hours (a website order in “My orders” within 2 hours of ordering; a WhatsApp order, including special and bulk orders, by messaging the shop within 2 hours of paying). The full amount, including delivery, is refunded through Razorpay to the original payment method, in 5–7 working days. After 2 hours, orders can't be cancelled or refunded.
 
 ## Contact
 

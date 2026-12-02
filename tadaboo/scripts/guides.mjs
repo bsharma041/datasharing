@@ -69,7 +69,7 @@ export function buildGuides({ entries, T, D, P, SITE_URL, inr, esc, stockDay, VI
     ["Is delivery free?", `Items worth ${inr(free)} or more ship free. Smaller orders pay ${inr(D.rates.india)}, or ${inr(D.rates.remote)} to the North East.`],
     ["How long does delivery take?", `${days} to anywhere in India. For a party, order two weeks ahead.`],
     ["Will it look exactly like the photo?", "Colours, characters or designs may vary with availability. The product type and value stay the same."],
-    ["Can I order in bulk, like return gifts for a whole class?", `Yes. For 10 or more of a bag, or more than the shop shows in stock, WhatsApp us on ${T.phone} with the bag, how many you need and your party date. We confirm what we can pack before you pay. If an exact item isn't available, we suggest a similar one of the same type and value. We confirm the delivery date when you message us.`],
+    ["Can I order in bulk, like return gifts for a whole class?", `Yes. 20 or more bags is a bulk order. Need more of a bag than the shop shows, but fewer than 20? That's a special order. For either, WhatsApp us on ${T.phone} with the bags, how many you need and your party date. Before you pay, we confirm the quantity, the price of the bags and the delivery date. If an exact item isn't available, we suggest a similar one of the same type and value. For bulk orders, packaging and delivery charges are confirmed on WhatsApp once your package is ready, and paid then.`],
   ];
   const SAFE = "These are for school-going children. Many items have small parts, so they are not for children under 3.";
 

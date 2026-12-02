@@ -24,8 +24,8 @@
 //
 // Buyer cancel: when placing an order the page makes a random 256-bit key, keeps it on the buyer's phone and
 // sends only its SHA-256 (`cancel_hash`, stored outside `fields`, so it never reaches WebsitePublisher or the
-// Stockroom). /order/cancel needs the key itself, so knowing an order ID is not enough. It works only while the
-// order's status is "new" (the owner hasn't confirmed it) and for CANCEL_HOURS (2) after it was placed. The order is marked rejected with
+// Stockroom). /order/cancel needs the key itself, so knowing an order ID is not enough. It works while the
+// order is "new" or "won" (confirmed) and for CANCEL_HOURS (2) after it was placed. The order is marked rejected with
 // `cancel: { by: "buyer", at }` before any refund, so it can't be paid again. Refunds: each captured payment on
 // the order is fetched from Razorpay and refunded for what Razorpay says is still unrefunded, to the original
 // method (Razorpay never refunds anywhere else). Nothing the buyer sends decides an amount, and a payment counts
@@ -410,7 +410,8 @@ async function cancelOrder(req, env, origin) {
     return json(cancelView(b.confirm === true && owed && !recent ? await refundAll(env, id) : o), 200, h);
   }
   if (o.status === 'rejected') return json({ success: false, error: 'Cancelled by the shop', shopCancelled: true }, 409, h);
-  if (o.status !== 'new') return json({ success: false, error: 'Already confirmed', locked: true }, 409, h);
+  // Refund rule: the buyer may cancel for CANCEL_HOURS after placing, even after the owner confirmed ("won").
+  if (o.status !== 'new' && o.status !== 'won') return json({ success: false, error: 'Already dispatched', locked: true }, 409, h);
   if (!(Date.now() - Date.parse(o.created_at) < CANCEL_HOURS * 3600e3)) return json({ success: false, error: 'Too late to cancel online', late: true }, 409, h);
   if (b.confirm !== true) {
     // What was paid: Razorpay's figures when it can be asked, else the payments recorded here.
