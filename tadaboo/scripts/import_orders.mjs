@@ -5,6 +5,13 @@
 // <leads.json>       the result of leads/get-leads (form tadaboo_order), as saved by the task
 // <orders_dump_dir>  folder of existing Stockroom orders (ArtifactData list orders, out_dir) — may be empty
 // <out.json>         written: { writes: [...ArtifactData batch entries], report: [...], retryRefund: [order ids] }
+// <won.json>         optional 5th argument: `orders.sh list won` (orders the owner has confirmed). Read only to record
+//                    Razorpay payments that landed after the owner confirmed; never imported as new orders.
+//
+// Razorpay payments (verified by the order inbox: Checkout signature or signed webhook) are written onto the Stockroom
+// order as a 'pays' entry with by: "hourly" (the ledger shape in app.js, "payments ledger"), only when the Stockroom
+// doesn't show that payment yet, the owner hasn't removed it (o.unmarked), nothing was refunded, and with if_version.
+// A Stockroom order already paid another way is reported as "paid twice" instead. Never changes totals or delivery.
 // <cancelled.json>   optional: `orders.sh list rejected`. Orders the buyer cancelled on the website (cancel.by "buyer"):
 //                    not in the Stockroom yet → created there as "cancelled"; still "new" there → set to "cancelled"
 //                    (with if_version, so an owner's confirm made at the same moment wins); already confirmed there →
@@ -19,7 +26,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-const [leadsFile, ordersDir, outFile, cancelledFile] = process.argv.slice(2);
+const [leadsFile, ordersDir, outFile, cancelledFile, wonFile] = process.argv.slice(2);
 if (!leadsFile || !ordersDir || !outFile) { console.error('usage: import_orders.mjs <leads.json> <orders_dump_dir> <out.json>'); process.exit(2); }
 
 // ---- Load the Stockroom's order-reading functions from app.js
@@ -34,6 +41,9 @@ const helpers = ['const n = ', 'const str = '].map((h) => app.slice(app.indexOf(
 const orderCode = slice('const DELIVERY = ', '// Gift kits default');
 // eslint-disable-next-line no-new-func
 const { parseOrder, shipDefault, n } = new Function(`${helpers}\n${orderCode}\nreturn { parseOrder, shipDefault, n };`)();
+const ledger = slice('// ---------------------------------------------------------------- payments ledger', '// ---------------------------------------------------------------- end payments ledger');
+// eslint-disable-next-line no-new-func
+const { paysOf, payMirror, mainKind, refundOwed } = new Function(`${helpers}\n${ledger}\nreturn { paysOf, payMirror, mainKind, refundOwed };`)();
 
 // ---- Inputs
 const listOf = (x) => { if (Array.isArray(x)) return x; for (const k of ['data', 'result', 'leads']) if (x && x[k] != null) { const r = listOf(x[k]); if (r) return r; } return null; };
@@ -71,6 +81,43 @@ const online = (lead) => {
   return out;
 };
 const writes = [], report = [];
+// The inbox's verified Razorpay payment as a Stockroom ledger entry, or null when there is none to record.
+const rzpPay = (lead, kind) => (lead.payment?.status === 'paid' && /^pay_\w{6,40}$/.test(String(lead.payment.id || '')) && n(lead.payment.amount) > 0
+  ? { kind, amount: n(lead.payment.amount), via: 'razorpay', ref: lead.payment.id, id: lead.payment.id, at: lead.payment.at || new Date().toISOString(), by: 'hourly' } : null);
+// Everything paid on the inbox order (main + duplicates) minus what Razorpay says was refunded.
+const leadPaid = (lead) => [lead.payment?.status === 'paid' ? lead.payment.amount : 0, ...(lead.extra_payments || []).map((x) => x.amount)].reduce((a, x) => a + (Number(x) || 0), 0);
+// Duplicate payments (extra_payments) not yet covered by Razorpay's refunds: the main payment is kept on purpose.
+const extrasOwed = (lead) => (lead.extra_payments || []).reduce((a, x) => a + (Number(x.amount) || 0), 0) > (Number(lead.refunded_total) || 0) + 0.001;
+// The main payment counts as refunded when the buyer cancelled, or refunds exceed what the duplicates could account for.
+const refunded = (lead) => !!lead.cancel?.by || leadPaid(lead) - (Number(lead.refunded_total) || 0) < n(lead.payment?.amount) - 0.001;
+// Put an inbox payment on an order already in the Stockroom (see the header). Returns a report entry or null.
+function recordPayment(lead, id) {
+  const sr = stockroomOrder(id); if (!sr) return null;
+  const doc = sr.doc, p = rzpPay(lead, mainKind(doc)); if (!p) return null;
+  const pays = paysOf(doc), at = new Date().toISOString();
+  if (pays.some((x) => x.id === p.id || x.ref === p.id)) return null;                    // already there
+  if (refunded(lead)) return { orderId: id, action: 'payment not recorded', why: `Razorpay payment ${p.id} was refunded or the buyer cancelled` };
+  if ((doc.unmarked || []).some((u) => u.id === p.id)) return { orderId: id, action: 'payment not recorded', why: `you removed Razorpay payment ${p.id} in the Stockroom; left as you set it` };
+  if (sr.version == null) return { orderId: id, action: 'payment not recorded', why: `couldn't read the Stockroom order's version: press "Mark payment received" with ${p.id}` };
+  const upd = (data) => writes.push({ op: 'update', collection: 'orders', doc_id: id, if_version: sr.version, data: { ...data, updatedAt: at } });
+  // Marked paid by hand before payments were recorded automatically (no Razorpay id, same amount): the same payment.
+  // Only orders from before the ledger (no "pays"): a payment typed by hand later is a real second payment ("paid twice").
+  const same = Array.isArray(doc.pays) ? -1 : pays.findIndex((x) => x.kind === p.kind && !x.id && !/^pay_/.test(String(x.ref || '')) && Math.abs(n(x.amount) - p.amount) < 1);
+  if (same >= 0) {
+    const next = pays.map((x, i) => (i === same ? { ...x, via: 'razorpay', id: p.id, ref: p.id } : x));
+    upd({ pays: next, payment: payMirror(doc, next) });
+    return null;
+  }
+  if (doc.status === 'cancelled') {                                    // landed after the cancel: owed back, tracked in the Stockroom
+    const next = [...pays, p];
+    upd({ pays: next, payment: payMirror(doc, next), refundDue: n(doc.refundDue) + p.amount });
+    return { orderId: id, action: 'payment on a cancelled order', paid: `₹${p.amount} online (Razorpay ${p.id})`, refund: `paid online after it was cancelled in the Stockroom: refund ₹${p.amount} (${p.id}); it is listed under Needs you` };
+  }
+  if (pays.some((x) => x.kind === p.kind)) return { orderId: id, action: 'paid twice', paid: `₹${p.amount} online (Razorpay ${p.id})`, refund: `already marked paid in the Stockroom another way, and Razorpay also took ₹${p.amount} (${p.id}): refund one` };
+  const next = [...pays, p];
+  upd({ pays: next, payment: payMirror(doc, next) });
+  return { orderId: id, action: 'payment recorded', paid: `₹${p.amount} online (Razorpay ${p.id})` };
+}
 for (const lead of leads) {
   const leadId = lead.id ?? lead.lead_id ?? null;
   let fields = lead.fields ?? lead.data ?? lead.payload ?? lead;
@@ -78,15 +125,17 @@ for (const lead of leads) {
   if (lead.form_name && lead.form_name !== 'tadaboo_order') continue;
   const p = parseOrder(asText(fields));
   if (p.error) { report.push({ leadId, action: 'skipped', why: p.error }); continue; }
-  if (existing.has(p.id)) { report.push({ leadId, orderId: p.id, action: 'already in Stockroom', ...online(lead) }); continue; }
+  if (existing.has(p.id)) { const r = recordPayment(lead, p.id); report.push({ leadId, orderId: p.id, action: 'already in Stockroom', ...online(lead), ...(r ? { payment: r.action, ...(r.why ? { paymentNote: r.why } : {}), ...(r.refund ? { refund: r.refund } : {}) } : {}) }); continue; }
   if (writes.some((w) => w.doc_id === p.id)) { report.push({ leadId, orderId: p.id, action: 'duplicate lead, skipped' }); continue; }
   const total = p.lines.reduce((a, l) => a + n(l.qty) * n(l.price), 0);
   const ship = shipDefault(p, total);
   const at = new Date().toISOString();
   // Same body as saveOrder in app.js, plus where it came from.
+  const pay = refunded(lead) ? null : rzpPay(lead, 'order');
   const body = { code: p.code, lines: p.lines, customer: p.customer, raw: p.raw, total, shippingCharged: ship,
     status: 'new', createdAt: at, updatedAt: at, history: [{ status: 'new', at, by: 'website inbox' }],
-    source: 'website', ...(leadId != null ? { leadId } : {}) };
+    source: 'website', ...(leadId != null ? { leadId } : {}), ...(lead.created_at ? { placedAt: lead.created_at } : {}),
+    ...(pay ? { pays: [pay], payment: payMirror({}, [pay]) } : {}) };
   writes.push({ op: 'set', collection: 'orders', doc_id: p.id, data: body });
   const stated = n(String(fields.total ?? '').replace(/[^\d.]/g, ''));
   report.push({ leadId, orderId: p.id, action: 'import', customer: p.customer.name, lines: p.lines.length, items: total, delivery: ship, ...online(lead),
@@ -141,11 +190,39 @@ if (cancelledFile && fs.existsSync(cancelledFile)) {
         data: { status: 'cancelled', cancelReason: CANCEL_NOTE, updatedAt: at, history: [...(Array.isArray(sr.doc.history) ? sr.doc.history : []), hist] } });
       report.push({ leadId: lead.id, orderId: p.id, action: 'cancelled by buyer', customer: p.customer.name, refundStatus });
     } else if (sr.doc.status !== 'cancelled') {
+      // Mark it, so cancelling it in the Stockroom doesn't ask for a refund the order inbox already made.
+      if (sr.version != null && !sr.doc.cancelledByBuyer) writes.push({ op: 'update', collection: 'orders', doc_id: p.id, if_version: sr.version, data: { cancelledByBuyer: { at: lead.cancel.at }, updatedAt: at } });
       report.push({ leadId: lead.id, orderId: p.id, action: 'cancelled by buyer after you confirmed', customer: p.customer.name, refundStatus,
         stop: `the buyer cancelled at ${lead.cancel.at}: don't send it. Open it in the Stockroom and press Cancel order to put the stock back.` });
     } else if (lead.refund_pending || lead.awaiting_capture || owes(lead)) {
       report.push({ leadId: lead.id, orderId: p.id, action: 'cancelled by buyer, refund pending', refundStatus });
     }
+  }
+}
+// ---- Payments that landed after the owner confirmed (inbox status "won")
+if (wonFile && fs.existsSync(wonFile)) {
+  const since = Date.now() - 30 * 864e5;
+  for (const lead of listOf(JSON.parse(fs.readFileSync(wonFile, 'utf8'))) || []) {
+    const id = String(lead?.id || lead?.fields?.order_id || '');
+    if (!/^TB-\d{6}-[A-Z0-9]{4}$/.test(id) || !(Date.parse(lead.created_at) > since) || writes.some((w) => w.doc_id === id)) continue;
+    const r = recordPayment(lead, id); if (r) report.push({ leadId: lead.id, ...r });
+    if (Array.isArray(lead.extra_payments) && lead.extra_payments.length && extrasOwed(lead)) report.push({ leadId: lead.id, orderId: id, action: 'paid twice', refund: lead.extra_payments.map((x) => `paid twice: refund ₹${x.amount} (${x.id})`).join('; ') });
+  }
+}
+// ---- Stockroom orders that need the owner: refunds to send, bulk packaging + delivery payments due or overdue
+const DAY = 864e5;
+for (const f of dumpFiles) {
+  const id = path.basename(f, '.json'), sr = stockroomOrder(id); if (!sr) continue;
+  const o = sr.doc, owed = refundOwed(o);
+  if (owed > 0) report.push({ orderId: id, action: 'refund to send', customer: o.customer?.name || '', refund: `cancelled after paying: refund ₹${owed}, then press "Mark refunded" in the Stockroom` });
+  const link = Date.parse(o.bulk?.linkAt || '');
+  if (o.type === 'bulk' && o.status !== 'cancelled' && Number.isFinite(link) && !paysOf(o).some((p) => p.kind === 'delivery')) {
+    const due = link + DAY, hold = due + 7 * DAY, now = Date.now(), ist = (t) => new Date(t + 5.5 * 3600e3).toISOString().slice(0, 16).replace('T', ' ');
+    // push: only at a change (due within 2 hours, just went late, hold just ended), so the owner isn't pinged every hour.
+    const H = 3600e3, push = (due - now > 0 && due - now <= 2 * H) || (now - due >= 0 && now - due < H) || (now - hold >= 0 && now - hold < H);
+    report.push({ orderId: id, action: 'bulk delivery payment', customer: o.customer?.name || '', ...(push ? { push: true } : {}),
+      bulk: now < due ? `packaging + delivery ₹${o.bulk.charge} due by ${ist(due)} IST` : now < hold ? `packaging + delivery ₹${o.bulk.charge} is late: holding until ${ist(hold)} IST, then cancel with no refund`
+        : `held 7 days and still unpaid: cancel it in the Stockroom (no refund)` });
   }
 }
 fs.writeFileSync(outFile, JSON.stringify({ writes, report, retryRefund }, null, 2));

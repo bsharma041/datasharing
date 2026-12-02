@@ -94,7 +94,7 @@ export function summary(sales, costs, bags, range = {}, packIn = false) {
     if (range.to && s.date > range.to) continue;
     const x = saleTotals(s, costs, bags, packIn);
     for (const k of ['revenue', 'itemCost', 'packCost', 'packShare', 'courier', 'profit']) t[k] += x[k];
-    t.orders++;
+    if (!String(s.id || '').startsWith('forfeit-')) t.orders++; // kept bag money is income, not an order
   }
   t.margin = t.revenue > 0 ? t.profit / t.revenue : 0;
   return t;

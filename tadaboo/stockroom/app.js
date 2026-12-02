@@ -141,7 +141,7 @@ async function checkWebOrders(forced = false) {
   webBusy = true;
   try {
     const from = new Date(Date.now() - WEB.days * 864e5).toISOString().slice(0, 10);
-    const r = await webMcp.callTool(WEB.server, 'execute_integration',
+    const r = await webMcp.callTool(WEB.server, 'query_integration',
       { project_id: WEB.project, service: 'leads', endpoint: 'get-leads', input: { form_name: WEB.form, date_from: from, per_page: 100 } }, { cache: false });
     let pl = r?.payload;
     if (typeof pl === 'string') { try { pl = JSON.parse(pl); } catch { /* keep text */ } }
@@ -746,7 +746,40 @@ function sellPreview(m, t) {
     ${m.short.length ? `<div class="warn">Not enough stock: ${esc(m.short.join('; '))}. You can still save; stock will show as Out.</div>` : ''}
     ${m.noPrice.length ? `<div class="warn">No selling price for ${esc(m.noPrice.join(', '))}. Type the price on the line, or set it in Stock.</div>` : ''}
     ${m.noCost.length ? `<div class="warn">No cost set yet for ${esc(m.noCost.join(', '))}. Profit counts them as ₹0 until you add a cost in Stock; this sale updates when you do.</div>` : ''}
-    <button class="btn primary block" data-act="saveSale" ${S.saving ? 'disabled' : ''}>Save sale</button>`;
+    <button class="btn primary block" data-act="saveSale" ${S.saving ? 'disabled' : ''}>Save sale</button>
+    <button class="btn ghost block" data-act="sellToOrder">Save as a bulk or special order instead</button>
+    <p class="small muted">For orders agreed on WhatsApp that are paid later. Nothing leaves stock until you confirm the order.</p>`;
+}
+// The Sell screen's lines as order lines (unit price = line price ÷ quantity), and the checks both saves share.
+function sellProblem(d) {
+  if (!d.lines.length) return 'Add at least one bag or item first.';
+  if (d.lines.some((l) => !l.id)) return 'Choose a bag or item on every line, or remove the empty line.';
+  if (d.lines.some((l) => !(n(l.qty) > 0))) return 'Every line needs a quantity of at least 1.';
+  if (negative(d.shippingCharged, d.courierCost, ...d.lines.map((l) => l.price))) return 'Prices and delivery amounts can’t be negative.';
+  return '';
+}
+const sellOrderLines = (d) => d.lines.filter((l) => l.id && n(l.qty) > 0).map((l) => ({ kind: l.t === 'bag' ? 'bag' : 'item', ref: l.id,
+  qty: Math.floor(n(l.qty)), units: unitsPer(l), price: n(l.price) / Math.floor(n(l.qty)) }));
+function sheetNewOrder() {
+  const d = S.sheet.draft, lines = sellOrderLines(S.sell || blankSell()), bags = bagsIn(lines), total = lines.reduce((a, l) => a + l.qty * l.price, 0);
+  const ship = d.type === 'bulk' ? 0 : ruleShip(d, total);
+  return `<div class="section-head"><h2>New bulk or special order</h2><button class="icon-btn" data-act="closeSheet" aria-label="Close">×</button></div>
+  <p class="small muted">${esc(orderCount(lines))} · items ${inr(total)}</p>
+  <div class="filters" role="group" aria-label="Kind of order">${[['special', 'Special (under 20 bags)'], ['bulk', 'Bulk (20+ bags)']].map(([k, l]) => `<button data-act="newOrdType" data-v="${k}" aria-pressed="${d.type === k}">${l}</button>`).join('')}</div>
+  ${d.type === 'bulk' && bags < BULK_BAGS ? `<div class="warn">Only ${bags} gift bag${bags === 1 ? '' : 's'}: under ${BULK_BAGS} is a special order by the policy.</div>` : ''}
+  ${d.type === 'special' && bags >= BULK_BAGS ? `<div class="warn">${bags} gift bags is a bulk order by the policy (${BULK_BAGS} or more).</div>` : ''}
+  <div class="grid2">${field('Customer name', 'name', d.name, { ph: 'e.g. Priya' })}${field('WhatsApp number', 'phone', d.phone, { type: 'tel', ph: '10 digits' })}</div>
+  <div class="filters" role="group" aria-label="Delivery">${[['door', 'Door-to-door'], ['collect', 'Collect']].map(([k, l]) => `<button data-act="newOrdDel" data-v="${k}" aria-pressed="${d.delivery === k}">${l}</button>`).join('')}</div>
+  ${d.delivery === 'door' ? `<div class="grid2">${field('Address', 'address', d.address, { ph: 'House, street, city' })}${field('PIN code', 'pin', d.pin, { ph: '6 digits', attrs: 'inputmode="numeric" maxlength="6"' })}</div>` : ''}
+  <div class="grid2">${field('Needed by (party date)', 'neededBy', d.neededBy, { type: 'date' })}
+    ${d.type === 'bulk' ? field('Packaging + delivery estimate you quoted', 'estimate', d.estimate, { type: 'number', rupee: true, ph: 'e.g. 600' }) : ''}</div>
+  <div class="card stack">
+    <div class="sum-row"><span>Items</span><span>${inr(total)}</span></div>
+    ${d.type === 'bulk' ? `<div class="sum-row muted"><span>Packaging + delivery</span><span>paid later${n(d.estimate) > 0 ? `, about ${inr(d.estimate)}` : ''}</span></div>
+      <div class="sum-row"><span>First payment (bags)</span><b>${inr(total)}</b></div>`
+    : `<div class="sum-row muted"><span>Delivery (website rule)</span><span>${ship ? inr(ship) : 'Free'}</span></div>
+      <div class="sum-row"><span>Customer pays</span><b>${inr(total + ship)}</b></div>`}</div>
+  <button class="btn primary block" data-act="saveNewOrder">Save order</button>`;
 }
 function syncSell() {
   const d = S.sell;
@@ -775,15 +808,37 @@ const orderCount = (lines = []) => {
   return [b && `${b} gift bag${b === 1 ? '' : 's'}`, i && `${i} item${i === 1 ? '' : 's'}`].filter(Boolean).join(' · ') || 'empty';
 };
 const ORDER_PREV = { packed: 'confirmed', dispatched: 'packed', delivered: 'dispatched' };
+// Order kinds (policies.html#bulk). Website orders (the site, or its WhatsApp button) carry no type.
+// Special (under 20 bags: more than the shop shows, or custom bags) and bulk (20 or more bags) orders are
+// agreed on WhatsApp and typed in on the Sell screen. Special orders pay like website orders; bulk orders pay
+// the bags first and packaging + delivery later (see BULK below).
+const BULK_BAGS = 20;
+const ORDER_TYPE = { special: 'Special order', bulk: 'Bulk order' };
+// isBulk: see the payments ledger below.
+const typeChip = (o) => (ORDER_TYPE[o?.type] ? `<span class="chip check">${o.type === 'bulk' ? 'Bulk' : 'Special'}</span>` : '');
+const bagsIn = (lines = []) => lines.filter((l) => l.kind === 'bag').reduce((a, l) => a + n(l.qty), 0);
+// A new order id like the website's: TB-yymmdd-XXXX (India date, 4 random letters/digits), never one already used.
+function newOrderId() {
+  const d = istDay().replace(/-/g, '').slice(2), abc = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+  for (;;) {
+    const r = crypto.getRandomValues(new Uint8Array(4));
+    const id = `TB-${d}-${[...r].map((x) => abc[x % abc.length]).join('')}`;
+    if (!S.orders.some((o) => o.id === id)) return id;
+  }
+}
+// Delivery for a typed-in special order, by the website rule (bulk orders are charged later, when packed).
+const ruleShip = (c, itemsTotal) => (c.delivery !== 'door' || n(itemsTotal) >= DELIVERY.freeFrom ? 0
+  : DELIVERY.remote.some((p) => str(c.pin).startsWith(p)) ? DELIVERY.remoteFee : DELIVERY.fee);
 let orderStepAt = 0; // a status button that appears under the finger right after a change ignores that tap
 // After a status change the sheet redraws: keep focus on its next button and say what happened.
 const afterOrderStep = (msg) => setTimeout(() => { ($('.sheet .btn.primary') || $('.sheet'))?.focus({ preventScroll: true }); $('#sr').textContent = msg; }, 60);
 // Website stock is out of date once an order is confirmed or cancelled after the last stock file.
 // A cancel only changes website stock when the order had been confirmed (it held a sale).
 const stockStale = () => { const last = str(S.web?.stockExportedAt); return S.orders.filter((o) => (o.history || []).some((h) => h.status === 'confirmed' && str(h.at) > last) || (o.history || []).some((h) => h.status === 'cancelled' && str(h.at) > last) && (o.history || []).some((h) => h.status === 'confirmed')).length; };
-// Orders still New (never confirmed, so never paid) a day after they came in. They hold no stock.
+// Website orders still New and unpaid a day after they came in. They hold no stock. Bulk and special orders
+// are paid by link on WhatsApp's timing, and a paid order is never dropped here (its money would be kept).
 const STALE_MS = 24 * 3600e3, STALE_NOTE = 'Unpaid for 24 hours';
-const staleOrders = () => S.orders.filter((o) => o.status === 'new' && Date.now() - Date.parse(o.createdAt || '') > STALE_MS).sort((a, b) => str(a.createdAt).localeCompare(str(b.createdAt)));
+const staleOrders = () => S.orders.filter((o) => o.status === 'new' && !o.type && !mainPaid(o) && Date.now() - Date.parse(o.createdAt || '') > STALE_MS).sort((a, b) => str(a.createdAt).localeCompare(str(b.createdAt)));
 const ago = (iso) => { const h = Math.floor((Date.now() - Date.parse(iso)) / 3600e3); return h < 48 ? `${h} hours ago` : `${Math.floor(h / 24)} days ago`; };
 function staleCard() {
   const list = staleOrders(); if (!list.length) return '';
@@ -864,7 +919,7 @@ function orderModel(o, opts = {}) {
   const kinds = new Set(saleLines.map((l) => (l.bagId ? 'bag' : 'item')));
   const sale = { date: today(), kind: kinds.size > 1 ? 'custom' : kinds.has('bag') ? 'bag' : 'items', lines: saleLines, consumed,
     packaging: { mode: pack, pieces }, shippingCharged: n(opts.shippingCharged), courierCost: n(opts.courierCost),
-    customer: str(o.customer?.name).trim(), note: `Website order ${o.id}`, orderId: o.id };
+    customer: str(o.customer?.name).trim(), note: `${ORDER_TYPE[o.type] || 'Website order'} ${o.id}`, orderId: o.id };
   const need = {};
   for (const c of [...consumed, ...pieces]) need[c.itemId] = (need[c.itemId] || 0) + c.qty;
   const short = Object.entries(need).filter(([id, q]) => (D.stock[id] ?? 0) < q).map(([id, q]) => `${itemName(id)} (need ${q}, have ${D.stock[id] ?? 0})`);
@@ -879,7 +934,7 @@ const customerHtml = (c) => `<div class="small muted">${[c?.name && `<b>${esc(c.
 function viewOrders() {
   const d = (S.ord ||= blankOrd());
   const p = d.parsed, m = p && !p.error ? orderModel(p) : null, dup = p && !p.error && S.orders.find((o) => o.id === p.id);
-  const groups = { active: (o) => !['delivered', 'cancelled'].includes(o.status), delivered: (o) => o.status === 'delivered', cancelled: (o) => o.status === 'cancelled', all: () => true };
+  const groups = { active: (o) => !['delivered', 'cancelled'].includes(o.status), typed: (o) => !!o.type && o.status !== 'cancelled', delivered: (o) => o.status === 'delivered', cancelled: (o) => o.status === 'cancelled', all: () => true };
   const list = S.orders.filter(groups[d.filter] || groups.active).sort((a, b) => str(b.createdAt).localeCompare(str(a.createdAt)));
   const waiting = S.orders.filter((o) => o.status === 'new').length;
   return `<div class="stack" data-draft="orders">
@@ -887,6 +942,7 @@ function viewOrders() {
     <button class="btn ghost sm" data-act="stockFile" ${S.downloads ? '' : 'hidden'}>Website stock file</button></div>
   ${webInLine()}
   ${staleCard()}
+  ${attentionCard()}
   ${stockStale() ? `<div class="warn" role="status">Website stock is out of date: ${stockStale()} order${stockStale() === 1 ? '' : 's'} changed since the last stock file. ${S.downloads ? 'Tap “Website stock file” and upload it with the website, or a' : 'A'}sk Tadaboo to “refresh the website stock”.</div>` : ''}
   <div class="card stack"><h3>Add a website or WhatsApp order</h3>
     <label class="f">Paste the WhatsApp message, or the order from the website inbox<textarea class="input" rows="4" data-bind="paste" placeholder="Hi TadaBoo! I'd like to order (TB-…)">${esc(d.paste)}</textarea></label>
@@ -906,17 +962,18 @@ function viewOrders() {
     </div>` : ''}
   </div>
   <div class="section-head"><h3>${waiting ? `${waiting} waiting to confirm` : 'All orders'}</h3></div>
-  <div class="filters" role="group" aria-label="Show orders">${[['active', 'Open'], ['delivered', 'Delivered'], ['cancelled', 'Cancelled'], ['all', 'All']].map(([k, l]) => `<button data-act="ordFilter" data-v="${k}" aria-pressed="${d.filter === k}">${l}</button>`).join('')}</div>
+  <div class="filters" role="group" aria-label="Show orders">${[['active', 'Open'], ['typed', 'Bulk & special'], ['delivered', 'Delivered'], ['cancelled', 'Cancelled'], ['all', 'All']].map(([k, l]) => `<button data-act="ordFilter" data-v="${k}" aria-pressed="${d.filter === k}">${l}</button>`).join('')}</div>
   ${list.length ? `<div class="card" style="padding-block:4px"><div class="list">${list.map((o) => `<button class="li" data-act="openOrder" data-id="${esc(o.id)}">
-      <div class="grow"><div class="name">${esc(o.customer?.name || 'Customer')} · ${esc(o.id)}</div><div class="meta">${fmtDate(str(o.createdAt).slice(0, 10))} · ${orderCount(o.lines)}</div></div>
-      <div class="right"><span class="num">${inr(o.total)}</span>${orderChip(o.status)}${o.status === 'cancelled' ? '' : o.payment?.paid ? '<span class="chip ok">Paid</span>' : '<span class="chip plain">Unpaid</span>'}</div></button>`).join('')}</div></div>`
-    : `<div class="card empty"><h3>No ${d.filter === 'all' ? '' : esc({ active: 'open', delivered: 'delivered', cancelled: 'cancelled' }[d.filter] || '') + ' '}orders</h3><p>Paste an order above to add it.</p></div>`}
+      <div class="grow"><div class="name">${esc(o.customer?.name || 'Customer')} · ${esc(o.id)}</div><div class="meta">${fmtDate(str(o.createdAt).slice(0, 10))} · ${orderCount(o.lines)}${o.neededBy ? ` · needed by ${fmtDate(o.neededBy)}` : ''}</div></div>
+      <div class="right"><span class="num">${inr(o.total)}</span>${typeChip(o)}${orderChip(o.status)}${payChip(o)}</div></button>`).join('')}</div></div>`
+    : `<div class="card empty"><h3>No ${d.filter === 'all' ? '' : esc({ active: 'open', typed: 'open bulk or special', delivered: 'delivered', cancelled: 'cancelled' }[d.filter] || '') + ' '}orders</h3><p>${d.filter === 'typed' ? 'Bulk and special orders are typed in on the Sell screen: add the bags, then “Save as a bulk or special order”.' : 'Paste an order above to add it.'}</p></div>`}
 </div>`;
 }
 function openOrderSheet(id) {
   const o = S.orders.find((x) => x.id === id); if (!o) return toast('This order was removed elsewhere.', true);
   const draft = { shippingCharged: o.shippingCharged ?? (o.status === 'new' ? shipDefault(o, o.total) : ''), courierCost: o.courierCost ?? '', packQty: o.packQty ? Object.fromEntries(Object.entries(o.packQty).map(([k, v]) => [k, String(v)])) : kitQty(o.pack || 'gift', o.kits ?? defaultKits(o.lines || [])), tracking: o.tracking || '',
-    payRef: o.payment?.ref || '', payAmt: o.payment?.amount ?? '', payDate: o.payment?.date || today() };
+    payAmt: '', payVia: 'upi', payRef: '', payAt: localDT(),
+    estimate: o.bulk?.estimate ?? '', charge: o.bulk?.charge ?? '', linkAt: o.bulk?.linkAt ? localDT(o.bulk.linkAt) : '', refundRef: '' };
   S.sheet = { kind: 'order', id, draft, orig: JSON.stringify(draft) }; renderSheet();
 }
 function sheetOrder() {
@@ -925,46 +982,196 @@ function sheetOrder() {
   const m = orderModel(o, d), t = m.totals, st = o.status, done = st === 'delivered' || st === 'cancelled';
   const stepAt = ORDER_STEPS.findIndex(([k]) => k === st);
   return `<div class="section-head"><h2>${esc(o.id)}</h2><button class="icon-btn" data-act="closeSheet" aria-label="Close">×</button></div>
+  ${o.type ? `<div class="row">${typeChip(o)}<span class="small muted">${esc(ORDER_TYPE[o.type])} · agreed on WhatsApp${o.neededBy ? ` · needed by <b>${fmtDate(o.neededBy)}</b>` : ''}</span></div>` : ''}
   <div class="row">${orderChip(st)}<span class="small muted">${st === 'cancelled' ? (o.cancelReason ? `${esc(o.cancelReason)}. ` : '') + ((o.history || []).some((h) => h.status === 'confirmed') ? 'Stock was put back.' : 'It was never confirmed, so stock did not change.') : ORDER_STEPS.map(([k, l], i) => `<span style="${i <= stepAt ? 'color:var(--ink);font-weight:700' : ''}">${l}</span>`).join(' → ')}</span></div>
   ${customerHtml(o.customer)}
+  ${o.cancelledByBuyer && st !== 'cancelled' ? `<div class="err" role="alert">The buyer cancelled this order on the website (${esc(fmtDT(o.cancelledByBuyer.at))}) and was refunded automatically. Don’t send it: press Cancel order to put the stock back.</div>` : ''}
   <div class="card" style="padding-block:4px">${orderLinesHtml(m)}</div>
   ${st === 'new' ? `
     ${m.unknown.length ? `<div class="err">Not in the Stockroom: ${esc(m.unknown.map((l) => l.ref).join(', '))}. Add or restore them, then confirm.</div>` : ''}
     ${m.short.length ? `<div class="warn">Not enough stock: ${esc(m.short.join('; '))}. You can still confirm; stock will show as Out.</div>` : ''}
     <div class="card stack"><h3>Packaging given</h3>
       ${packChecklist(d, [['gift', `Gift kit × ${Math.max(1, defaultKits(o.lines || []))}`], ['pouch', 'Pouch'], ['none', 'None']])}</div>
-    <div class="card stack"><h3>Delivery</h3>
+    ${isBulk(o) ? '<p class="small muted">Packaging + delivery for a bulk order is charged later, once it is packed (see below).</p>' : `<div class="card stack"><h3>Delivery</h3>
       <div class="grid2">
         ${field('Shipping charged', 'shippingCharged', d.shippingCharged, { type: 'number', rupee: true, ph: '0' })}
         ${field('Courier cost', 'courierCost', d.courierCost, { type: 'number', rupee: true, ph: '0' })}</div>
-      <p class="small muted">Shipping charged is filled in from the order (₹${DELIVERY.fee}, ₹${DELIVERY.remoteFee} to the North East, free from ₹${DELIVERY.freeFrom}). Change it if needed.</p></div>
+      <p class="small muted">Shipping charged is filled in from the order (₹${DELIVERY.fee}, ₹${DELIVERY.remoteFee} to the North East, free from ₹${DELIVERY.freeFrom}). Change it if needed.</p></div>`}
     <div class="card stack" id="order-preview">${orderPreview(m, t)}</div>
     <button class="btn primary block" data-act="saveOrderConfirm" ${m.unknown.length ? 'disabled' : ''}>Confirm order and update stock</button>`
   : `<div class="card stack"><div class="sum-row"><span>Order total</span><b>${inr(o.total)}</b></div>
       ${o.saleId && !S.sales.some((x) => x.id === o.saleId) && st !== 'cancelled' ? '<div class="warn">This order’s sale was deleted in History, so its stock is no longer taken off.</div>' : ''}
-      ${o.saleId ? `<div class="sum-row muted"><span>Recorded as a sale</span><button class="btn ghost sm" data-act="openEntry" data-k="sales" data-id="${esc(o.saleId)}">Open sale</button></div>` : ''}</div>
+      ${o.saleId && S.sales.some((x) => x.id === o.saleId) ? `<div class="sum-row muted"><span>Recorded as a sale</span><button class="btn ghost sm" data-act="openEntry" data-k="sales" data-id="${esc(o.saleId)}">Open sale</button></div>` : ''}</div>
     ${st === 'packed' ? field('Courier / tracking (optional)', 'tracking', d.tracking, { ph: 'e.g. DTDC 7X123…' }) : o.tracking ? `<p class="small muted">Tracking: ${esc(o.tracking)}</p>` : ''}
-    ${ORDER_NEXT[st] ? `<button class="btn primary block" data-act="saveOrderStatus" data-v="${ORDER_NEXT[st][0]}">${ORDER_NEXT[st][1]}</button>` : ''}
+    ${ORDER_NEXT[st] ? nextStepBtn(o, st) : ''}
     ${ORDER_PREV[st] ? `<button class="btn ghost sm" data-act="saveOrderBack">Undo: back to ${esc(ORDER_LABEL[ORDER_PREV[st]])}</button>` : ''}`}
-  ${st === 'cancelled' ? '' : paymentCard(o, d)}
-  ${done ? '' : `<button class="btn danger block" data-act="deleteOrderCancel" data-confirm="${o.saleId ? 'Tap again to cancel and put the stock back' : 'Tap again to cancel this order'}">Cancel order</button>`}`;
+  ${isBulk(o) && st !== 'cancelled' ? bulkCard(o, d) : ''}
+  ${st === 'cancelled' ? refundCard(o, d) : paymentCard(o, d)}
+  ${done ? '' : `<button class="btn danger block" data-act="deleteOrderCancel" data-confirm="${[o.saleId ? 'Tap again to cancel and put the stock back' : 'Tap again to cancel this order', owedOnCancel(o) > 0 ? `. You will need to refund ${inr(owedOnCancel(o))}` : ''].join('')}">Cancel order</button>`}`;
+}
+// Next status button. Bulk orders go out only once packaging + delivery is paid (policy). A website order can
+// still be cancelled by the buyer for 2 hours after it was placed, so sending it sooner needs a second tap.
+const CANCEL_WINDOW_MS = 2 * 3600e3;
+function nextStepBtn(o, st) {
+  const [to, label] = ORDER_NEXT[st];
+  if (to === 'dispatched' && isBulk(o) && !hasPay(o, 'delivery'))
+    return `<button class="btn primary block" disabled>${label}</button><p class="small muted">Bulk orders are sent only after packaging + delivery is paid.</p>`;
+  const until = Date.parse(o.placedAt || o.createdAt || '') + CANCEL_WINDOW_MS, young = to === 'dispatched' && !o.type && Date.now() < until;
+  return `<button class="btn primary block" data-act="saveOrderStatus" data-v="${to}" ${young ? 'data-confirm="Tap again only if the buyer said OK on WhatsApp: they can still cancel"' : ''}>${label}</button>
+    ${young ? `<p class="small muted">The buyer can cancel this order on the website until ${esc(fmtDT(until))}. Send it after that.</p>` : ''}`;
+}
+
+// ---------------------------------------------------------------- payments ledger
+// o.pays: [{ kind: 'order' | 'bags' | 'delivery', amount (₹ received), via: 'upi' | 'razorpay' | 'cash', ref, id?, at (ISO), by? }]
+//   'order' = the one payment of a website or special order; a bulk order pays 'bags' first, 'delivery' (packaging +
+//   delivery) later. by: 'hourly' = recorded by the hourly update from the order inbox (Razorpay, verified there).
+// o.payment mirrors the first payment ({ paid, amount, ref, date, at, via, id }), as older orders and receipts read it;
+//   an order with only o.payment (from before pays) reads as one 'order' payment by UPI.
+// o.unmarked: [{ id, at }]: payments the owner removed, which the hourly update must not record again.
+// o.refundDue: what the buyer must get back after a cancel; o.refunds: [{ amount, ref, at }] what was sent.
+// tadaboo/scripts/import_orders.mjs slices this block out of app.js: keep it self-contained (uses only n, str).
+const isBulk = (o) => o?.type === 'bulk';
+const mainKind = (o) => (isBulk(o) ? 'bags' : 'order');
+function paysOf(o) {
+  if (Array.isArray(o?.pays)) return o.pays;
+  const p = o?.payment;
+  return p?.paid ? [{ kind: mainKind(o), amount: n(p.amount), via: p.via || 'upi', ref: str(p.ref), ...(p.id ? { id: p.id } : {}), at: p.date || p.at || '', ...(p.by ? { by: p.by } : {}) }] : [];
+}
+const hasPay = (o, kind) => paysOf(o).some((p) => p.kind === kind);
+const mainPaid = (o) => hasPay(o, mainKind(o));
+const paidIn = (o) => paysOf(o).reduce((a, p) => a + n(p.amount), 0);
+const refundOwed = (o) => Math.max(0, n(o?.refundDue) - (o?.refunds || []).reduce((a, r) => a + n(r.amount), 0));
+const istDateOf = (iso) => { const t = Date.parse(iso); return Number.isFinite(t) ? new Date(t + 5.5 * 3600e3).toISOString().slice(0, 10) : ''; };
+function payMirror(o, pays) {
+  const p = pays.find((x) => x.kind === mainKind(o));
+  return p ? { paid: true, amount: n(p.amount), ref: str(p.ref), date: istDateOf(p.at), at: p.at, via: p.via, ...(p.id ? { id: p.id } : {}), ...(p.by ? { by: p.by } : {}) } : { paid: false };
+}
+// ---------------------------------------------------------------- end payments ledger
+
+const VIA = { upi: 'UPI', razorpay: 'Razorpay', cash: 'Cash' };
+const PAY_KIND = { order: 'Payment', bags: 'Bag payment', delivery: 'Packaging + delivery' };
+// A local date-time box's value (YYYY-MM-DDTHH:MM) for an ISO time, or for now.
+const localDT = (iso) => { const d = iso ? new Date(iso) : new Date(); if (Number.isNaN(+d)) return ''; d.setMinutes(d.getMinutes() - d.getTimezoneOffset()); return d.toISOString().slice(0, 16); };
+const fmtDT = (t) => { const d = new Date(t); return Number.isNaN(+d) ? '' : d.toLocaleString('en-IN', { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' }); };
+const dueFor = (o, kind, d) => (kind === 'delivery' ? n(o.bulk?.charge) : kind === 'bags' ? n(o.total) : due(o, d));
+const payKinds = (o) => (isBulk(o) ? ['bags', ...(o.bulk?.charge != null ? ['delivery'] : [])] : ['order']);
+const nextPayKind = (o) => payKinds(o).find((k) => !hasPay(o, k));
+function payChip(o) {
+  if (o.status === 'cancelled') return refundOwed(o) > 0 ? '<span class="chip out">Refund due</span>' : '';
+  if (!mainPaid(o)) return `<span class="chip plain">${isBulk(o) ? 'Bags unpaid' : 'Unpaid'}</span>`;
+  if (isBulk(o) && !hasPay(o, 'delivery')) return o.bulk?.linkAt ? '<span class="chip low">Delivery due</span>' : '<span class="chip ok">Bags paid</span>';
+  return '<span class="chip ok">Paid</span>';
+}
+
+// ---------------------------------------------------------------- bulk orders (policies.html#bulk)
+// Bags are paid first. Packaging + delivery is not in that payment: an estimate is given on WhatsApp before the
+// buyer pays, the exact charge and a second payment link once the package is ready, and it ships after that is paid.
+// Exact charge above the estimate: the buyer may opt out for a full refund. The 2-hour cancel window starts at
+// the bag payment. Second link unpaid 24 hours after it was sent: held 7 days, then cancelled with no refund.
+const DAY_MS = 24 * 3600e3, HOLD_DAYS = 7;
+function bulkDates(o) {
+  const bags = paysOf(o).find((p) => p.kind === 'bags'), link = Date.parse(o.bulk?.linkAt || '');
+  const out = { cancelBy: bags ? Date.parse(bags.at) + CANCEL_WINDOW_MS : null };
+  if (Number.isFinite(link)) { out.due = link + DAY_MS; out.holdEnd = out.due + HOLD_DAYS * DAY_MS; }
+  return out;
+}
+// The bulk order's sale carries its packaging + delivery revenue. Returns false (and says so) if that write failed.
+async function syncBulkSale(o, amount) {
+  if (!o.saleId || !S.sales.some((x) => x.id === o.saleId)) return true;
+  if (await write(() => S.db.collection('sales').doc(o.saleId).update({ shippingCharged: amount }))) return true;
+  toast(`Payment saved, but the sale wasn’t updated. Tap “Fix sale” on the order.`, true); return false;
+}
+const saleOutOfStep = (o) => { const s = isBulk(o) && o.saleId && S.sales.find((x) => x.id === o.saleId); return !!s && n(s.shippingCharged) !== n(o.shippingCharged); };
+const payKey = (p) => str(p.id || p.ref || p.at);
+const higherThanEstimate = (o) => o.bulk?.estimate != null && o.bulk?.charge != null && n(o.bulk.charge) > n(o.bulk.estimate);
+function bulkCard(o, d) {
+  const b = o.bulk || {}, t = bulkDates(o), now = Date.now(), delPaid = hasPay(o, 'delivery'), confirmed = o.status !== 'new';
+  const dateRow = (l, v, strong) => `<div class="sum-row${strong ? '' : ' muted'}"><span>${l}</span><span>${esc(fmtDT(v))}</span></div>`;
+  let state;
+  if (delPaid) state = '<div class="sum-row"><span>Packaging + delivery paid</span><span class="chip ok">Ready to send</span></div>';
+  else if (!mainPaid(o)) state = '<p class="small muted">Waiting for the bag payment. Record it under Payment when it comes in.</p>';
+  else if (!confirmed) state = '<p class="small muted">Bags paid. Confirm the order to take the bags out of stock, then pack it.</p>';
+  else if (!t.due) state = '<p class="small muted">When the package is ready: type the exact packaging + delivery charge, send the buyer a Razorpay payment link for it, and save the time you sent it.</p>';
+  else if (now < t.due) state = `<div class="warn">Second payment due by ${esc(fmtDT(t.due))} (${Math.max(1, Math.ceil((t.due - now) / 3600e3))} h left).</div>`;
+  else if (now < t.holdEnd) state = `<div class="warn">Second payment is late. Holding the package until ${esc(fmtDT(t.holdEnd))}; after that the order is cancelled with no refund.</div>`;
+  else state = '<div class="err">Held for 7 days and still not paid: cancel it with no refund.</div>';
+  return `<div class="card stack"><div class="section-head"><h3>Packaging + delivery</h3>${b.estimate != null ? `<span class="small muted">estimate ${inr(b.estimate)}</span>` : ''}</div>
+    ${state}
+    ${t.cancelBy ? dateRow(now < t.cancelBy ? 'Buyer can cancel until' : 'Cancel window ended', t.cancelBy) : ''}
+    ${t.due && !delPaid ? dateRow('Link sent', Date.parse(b.linkAt)) + dateRow('Due (24 hours)', t.due, now < t.due) + dateRow('Hold ends, cancel on', t.holdEnd, now >= t.due) : ''}
+    ${delPaid ? '' : `<div class="grid2">
+      ${b.linkAt ? '' : field('Estimate you quoted', 'estimate', d.estimate, { type: 'number', rupee: true, ph: 'e.g. 600' })}
+      ${confirmed ? field('Exact charge', 'charge', d.charge, { type: 'number', rupee: true, ph: 'packaging + delivery' }) : ''}
+      ${confirmed ? field('Payment link sent at', 'linkAt', d.linkAt, { type: 'datetime-local' }) : ''}</div>
+      ${confirmed && n(d.charge) > 0 && str(d.estimate) !== '' && n(d.charge) > n(d.estimate) ? `<div class="warn">${inr(d.charge)} is more than the ${inr(d.estimate)} estimate. Tell the buyer first: they may cancel for a full refund of the bags.</div>` : ''}
+      <div class="row"><button class="btn ghost grow" data-act="saveBulk">Save</button>${confirmed && !d.linkAt ? '<button class="btn ghost" data-act="saveBulkLinkNow">Link sent now</button>' : ''}</div>`}
+    ${confirmed ? field('Courier cost you paid (for profit)', 'courierCost', d.courierCost, { type: 'number', rupee: true, ph: '0' }) + (delPaid ? '<button class="btn ghost sm" data-act="saveBulk">Save courier cost</button>' : '') : ''}
+    ${saleOutOfStep(o) ? `<div class="warn row"><span class="grow">The sale still shows ${inr(S.sales.find((x) => x.id === o.saleId).shippingCharged)} for packaging + delivery, not ${inr(o.shippingCharged)}.</span><button class="btn ghost sm" data-act="saveFixSale">Fix sale</button></div>` : ''}
+    ${confirmed && !delPaid && higherThanEstimate(o) ? `<button class="btn ghost block" data-act="bulkOptOut" data-confirm="Tap again: cancel, put the stock back, refund ${inr(paidIn(o))}">Buyer chose to cancel (charge above estimate): refund in full</button>` : ''}
+    ${t.holdEnd && !delPaid && now >= t.holdEnd ? `<button class="btn danger block" data-act="bulkForfeit" data-confirm="Tap again: cancel with no refund, stock goes back">Cancel: unpaid after the hold (no refund)</button>` : ''}
+  </div>`;
+}
+// Paid orders cancelled: what to send back, and where.
+function refundCard(o, d) {
+  const owed = refundOwed(o), done = o.refunds || [];
+  if (!owed && !done.length) return '';
+  const rz = paysOf(o).filter((p) => p.via === 'razorpay');
+  return `<div class="card stack"><div class="section-head"><h3>Refund</h3>${owed ? `<span class="chip out">${inr(owed)} to refund</span>` : '<span class="chip ok">Refunded</span>'}</div>
+    ${done.map((r) => `<div class="sum-row muted"><span>Refunded ${esc(fmtDT(r.at))}${r.ref ? ` · ${esc(r.ref)}` : ''}</span><span>${inr(r.amount)}</span></div>`).join('')}
+    ${owed ? `<p class="small muted">${rz.length ? `Razorpay: Dashboard → Transactions → Payments → ${rz.map((p) => esc(p.id || p.ref || 'the payment')).join(', ')} → Refund. It goes back to how they paid.` : 'Send it back by UPI to the number they paid from.'} Then note it here.</p>
+      ${field('Refund reference (optional)', 'refundRef', d.refundRef, { ph: 'e.g. rfnd_… or UPI ref' })}
+      <button class="btn primary block" data-act="markRefunded">Mark ${inr(owed)} refunded</button>` : ''}</div>`;
+}
+// Orders on the Orders screen that need the owner: refunds to send, bulk payments due or overdue.
+function attentionCard() {
+  const now = Date.now(), refunds = S.orders.filter((o) => refundOwed(o) > 0);
+  const bulk = S.orders.filter((o) => isBulk(o) && o.status !== 'cancelled' && !hasPay(o, 'delivery') && bulkDates(o).due).sort((a, b) => bulkDates(a).due - bulkDates(b).due);
+  if (!refunds.length && !bulk.length) return '';
+  const li = (o, meta, right) => `<button class="li" data-act="openOrder" data-id="${esc(o.id)}"><div class="grow"><div class="name">${esc(o.customer?.name || 'Customer')} · ${esc(o.id)}</div><div class="meta">${meta}</div></div><div class="right">${right}</div></button>`;
+  return `<div class="card stack" role="status" style="border:2px solid var(--low)"><h3>Needs you</h3><div class="list">
+    ${refunds.map((o) => li(o, 'Cancelled after paying: refund it, then mark it refunded', `<span class="chip out">Refund ${inr(refundOwed(o))}</span>`)).join('')}
+    ${bulk.map((o) => { const t = bulkDates(o); return li(o, now < t.due ? `Packaging + delivery due by ${esc(fmtDT(t.due))}` : now < t.holdEnd ? `Late: holding until ${esc(fmtDT(t.holdEnd))}` : 'Hold over: cancel with no refund',
+      `<span class="chip ${now < t.due ? 'low' : 'out'}">${inr(o.bulk?.charge)}</span>`); }).join('')}
+  </div></div>`;
+}
+// Cancel an order: its sale is deleted (stock back), any money still owed back is noted as refundDue.
+// forfeit: bag money kept under the bulk policy, recorded as income (a sale with no items) so profit stays right.
+// What cancelling would leave to refund. A buyer who cancelled on the website was already refunded by the
+// order inbox for their Razorpay payment.
+const owedOnCancel = (o) => Math.max(0, paysOf(o).filter((p) => !(o.cancelledByBuyer && p.via === 'razorpay')).reduce((a, p) => a + n(p.amount), 0)
+  - (o.refunds || []).reduce((a, r) => a + n(r.amount), 0));
+async function cancelOrderNow(o, { reason = '', refund = true, forfeit = 0, msg } = {}) {
+  const at = nowIso();
+  if (o.saleId && S.sales.some((x) => x.id === o.saleId) && !(await write(() => delDoc('sales', o.saleId)))) return false;
+  if (forfeit > 0 && !(await write(() => setDoc('sales', `forfeit-${o.id}`, { date: today(), kind: 'items', lines: [], consumed: [], packaging: { mode: 'none', pieces: [] },
+    shippingCharged: forfeit, courierCost: 0, customer: str(o.customer?.name).trim(), note: `Kept bag payment: ${ORDER_TYPE[o.type] || 'order'} ${o.id} cancelled unpaid`, orderId: o.id, createdAt: at })))) return false;
+  const owed = refund ? owedOnCancel(o) : 0;
+  return write(() => S.db.collection('orders').doc(o.id).update({ status: 'cancelled', updatedAt: at, ...(reason ? { cancelReason: reason } : {}), ...(owed > 0 ? { refundDue: owed } : {}),
+    history: [...(Array.isArray(o.history) ? o.history : []), { status: 'cancelled', at, ...(reason ? { note: reason } : {}) }] }),
+    msg || [o.saleId ? 'Order cancelled · stock put back' : 'Order cancelled', owed > 0 ? ` · refund ${inr(owed)}` : ''].join(''));
 }
 // ---------------------------------------------------------------- PAYMENT + RECEIPT
 // Who issues receipts. Update after the company is registered (and add the GSTIN once there is one).
 const SELLER = { name: 'Upasana Negi, sole proprietor, trading as TadaBoo', place: 'Ghaziabad, Uttar Pradesh, India', phone: '97306 24700', email: 'hello@tadaboo.com', web: 'www.tadaboo.com' };
 // What the customer owes: items plus the delivery charge saved on the order.
-const due = (o, d) => n(o.total) + n(o.status === 'new' && d && 'shippingCharged' in d ? d.shippingCharged : o.shippingCharged);
+const due = (o, d) => n(o.total) + n(o.status === 'new' && !isBulk(o) && d && 'shippingCharged' in d ? d.shippingCharged : o.shippingCharged);
 function paymentCard(o, d) {
-  const p = o.payment;
-  if (p?.paid) return `<div class="card stack"><div class="section-head"><h3>Payment</h3><span class="chip ok">Paid</span></div>
-    <div class="sum-row"><span>Received ${fmtDate(p.date)}${p.ref ? ` · UPI ref ${esc(p.ref)}` : ''}</span><b>${inr(p.amount)}</b></div>
-    <button class="btn primary block" data-act="orderReceipt">Download receipt</button>
-    <p class="small muted">A picture you can send on WhatsApp. In the Claude phone app it opens the share sheet.</p>
-    <button class="btn ghost sm" data-act="orderUnpaid" data-confirm="Tap again to mark as not paid">Undo: not paid</button></div>`;
-  return `<div class="card stack"><div class="section-head"><h3>Payment</h3><span class="chip plain">Awaiting payment</span></div>
-    <p class="small muted" id="pay-due">Check your UPI app for ${inr(due(o, d))} with note ${esc(o.id)}.</p>
-    <div class="grid3">${field('Amount received', 'payAmt', d.payAmt, { type: 'number', rupee: true, ph: String(due(o, d)) })}${field('UPI reference (optional)', 'payRef', d.payRef, { ph: 'e.g. 4321…' })}${field('Date', 'payDate', d.payDate, { type: 'date' })}</div>
-    <button class="btn primary block" data-act="orderPaid">Mark paid</button></div>`;
+  const pays = paysOf(o), kind = nextPayKind(o), owed = kind ? dueFor(o, kind, d) : 0;
+  const diff = (p) => { const x = n(p.amount) - dueFor(o, p.kind, d); return Math.abs(x) < 1 ? '' : ` <span class="chip ${x < 0 ? 'out' : 'low'}">${x < 0 ? 'short' : 'over'} by ${inr(Math.abs(x))}</span>`; };
+  const rows = pays.map((p, i) => `<div class="sum-row"><span>${esc(PAY_KIND[p.kind] || 'Payment')} · ${esc(VIA[p.via] || 'UPI')}${p.ref ? ` ${esc(p.ref)}` : ''} · ${esc(/^\d{4}-\d{2}-\d{2}$/.test(str(p.at)) ? fmtDate(p.at) : fmtDT(p.at))}${p.by === 'hourly' ? ' · recorded automatically' : ''}${diff(p)}</span>
+      <span class="row" style="gap:6px"><b>${inr(p.amount)}</b><button class="btn ghost sm" data-act="payUndo" data-k="${esc(payKey(p))}" data-confirm="Tap again to remove this payment" aria-label="Remove this payment">Undo</button></span></div>`).join('');
+  const where = { upi: `Check your UPI app for ${inr(owed)} with note ${esc(o.id)}.`, razorpay: 'Check Razorpay Dashboard → Transactions → Payments (or Payment Links).', cash: 'Count it before you mark it.' }[d.payVia] || '';
+  const head = kind ? `<span class="chip plain">Awaiting ${esc((PAY_KIND[kind] || 'payment').toLowerCase())}</span>`
+    : isBulk(o) && !hasPay(o, 'delivery') ? '<span class="chip ok">Bags paid</span>' : '<span class="chip ok">Paid</span>';
+  return `<div class="card stack"><div class="section-head"><h3>Payment</h3>${head}</div>
+    ${rows}
+    ${kind ? `<h3 class="small">${esc(PAY_KIND[kind])}: ${inr(owed)}</h3>
+    <p class="small muted" id="pay-due">${where}${!o.type ? ' Razorpay payments on the website are recorded here by the hourly update.' : ''}</p>
+    <label class="f">Paid by<select class="input" data-bind="payVia" data-rerender aria-label="Paid by">${Object.entries(VIA).map(([k, l]) => `<option value="${k}" ${d.payVia === k ? 'selected' : ''}>${l}</option>`).join('')}</select></label>
+    <div class="grid3">${field('Amount received', 'payAmt', d.payAmt, { type: 'number', rupee: true, ph: String(owed) })}${field(d.payVia === 'razorpay' ? 'Payment ID (pay_…)' : d.payVia === 'cash' ? 'Note (optional)' : 'UPI reference (optional)', 'payRef', d.payRef, { ph: d.payVia === 'razorpay' ? 'pay_…' : 'optional' })}${field('Paid at', 'payAt', d.payAt, { type: 'datetime-local' })}</div>
+    <button class="btn primary block" data-act="orderPaid">Mark ${esc((PAY_KIND[kind] || 'payment').toLowerCase())} received</button>` : ''}
+    ${mainPaid(o) ? `<button class="btn ${kind ? 'ghost' : 'primary'} block" data-act="orderReceipt">Download receipt</button>
+    <p class="small muted">A picture you can send on WhatsApp. In the Claude phone app it opens the share sheet.</p>` : ''}</div>`;
 }
 // Draws the receipt on a canvas (1080px wide) and returns a PNG Blob.
 async function receiptPng(o) {
@@ -995,10 +1202,11 @@ async function receiptPng(o) {
   for (const l of m.lines) row(`${l.qty} × ${l.name}${l.units > 1 ? ` (box of ${l.units})` : ''}`, inr(l.total), body('600', 28), ink);
   rule();
   row('Items', inr(m.total), body('600', 28), ink, 42);
-  row('Delivery', ship ? inr(ship) : 'Free', body('600', 28), ink, 42);
+  row(isBulk(o) ? 'Packaging + delivery' : 'Delivery', isBulk(o) && !hasPay(o, 'delivery') ? 'billed separately' : ship ? inr(ship) : 'Free', body('600', 28), ink, 42);
   rule(3, ink);
-  row('Total paid', inr(p.amount ?? m.total + ship), disp('600', 40), ink, 60);
-  text(`Paid by UPI${p.ref ? ` · ref ${p.ref}` : ''} · Order ${o.id}`, body('600', 24), muted, { y: y + 24 }); y += 60;
+  const pays = paysOf(o);
+  row('Total paid', inr(pays.length ? paidIn(o) : m.total + ship), disp('600', 40), ink, 60);
+  text(`Paid by ${[...new Set(pays.map((x) => VIA[x.via] || 'UPI'))].join(' + ') || 'UPI'}${pays.length === 1 && p.ref ? ` · ref ${p.ref}` : ''} · Order ${o.id}`, body('600', 24), muted, { y: y + 24 }); y += 60;
   ops.push(() => { x.fillStyle = '#FFF0C7'; x.beginPath(); x.roundRect(P, yThanks, W - 2 * P, 110, 22); x.fill(); });
   const yThanks = y + 10;
   text('Thank you for shopping with TadaBoo!', disp('600', 32), orange, { align: 'center', x: W / 2, y: yThanks + 50 });
@@ -1264,7 +1472,7 @@ function historyEntries() {
   ];
   return e.sort((a, b) => str(b.date).localeCompare(str(a.date)) || str(b.at).localeCompare(str(a.at)));
 }
-const saleTitle = (s) => (s.lines || []).map((l) => `${l.qty} × ${l.name || (l.bagId ? bagName(l.bagId) : itemName(l.itemId))}`).join(', ') || 'Sale';
+const saleTitle = (s) => (s.lines || []).map((l) => `${l.qty} × ${l.name || (l.bagId ? bagName(l.bagId) : itemName(l.itemId))}`).join(', ') || s.note || 'Sale';
 function moreHistory() {
   const sups = [...new Set(S.purchases.map((p) => str(p.supplier).trim()).filter(Boolean))].sort((a, b) => a.localeCompare(b));
   const sf = sups.includes(S.histSupplier) ? S.histSupplier : '';
@@ -1479,7 +1687,7 @@ function renderSheetNow() {
   const same = host.dataset.key === key, prevTop = same ? host.querySelector('.sheet')?.scrollTop || 0 : 0;
   if (!host.dataset.key) sheetOpener = focusKey();
   $('.app').inert = true; // the page behind an open panel can't be reached by keyboard or screen reader
-  const body = { item: sheetItem, bag: sheetBag, entry: sheetEntry, purchase: sheetPurchase, cat: sheetCat, order: sheetOrder, offer: sheetOffer, customer: sheetCustomer, review: sheetReview, expense: sheetExpense }[S.sheet.kind]();
+  const body = { item: sheetItem, bag: sheetBag, entry: sheetEntry, purchase: sheetPurchase, cat: sheetCat, order: sheetOrder, newOrder: sheetNewOrder, offer: sheetOffer, customer: sheetCustomer, review: sheetReview, expense: sheetExpense }[S.sheet.kind]();
   host.innerHTML = `<div class="scrim" data-act="scrim"><div class="sheet${same ? ' still' : ''}" role="dialog" aria-modal="true" aria-labelledby="sheet-title" tabindex="-1" data-draft="sheet">${body}</div></div>`;
   const h = host.querySelector('.sheet h2'); if (h) h.id = 'sheet-title';
   host.dataset.key = key;
@@ -1694,6 +1902,36 @@ const A = {
     key === 'sell' ? renderView() : renderSheet();
   },
   resetSell: () => { S.sell = blankSell(); renderView(); },
+  sellToOrder: () => {
+    const bad = sellProblem(S.sell); if (bad) return toast(bad, true);
+    const bags = bagsIn(sellOrderLines(S.sell));
+    S.sheet = { kind: 'newOrder', draft: { type: bags >= BULK_BAGS ? 'bulk' : 'special', name: str(S.sell.customer).trim(), phone: '', delivery: 'door', address: '', pin: '', neededBy: '', estimate: '' } };
+    renderSheet();
+  },
+  newOrdType: (el) => { S.sheet.draft.type = el.dataset.v; renderSheet(); },
+  newOrdDel: (el) => { S.sheet.draft.delivery = el.dataset.v; renderSheet(); },
+  saveNewOrder: async (el) => {
+    const d = S.sheet.draft, bad = sellProblem(S.sell); if (bad) return toast(bad, true);
+    const phone = str(d.phone).replace(/\D/g, '').replace(/^91(?=\d{10}$)/, '');
+    if (!str(d.name).trim()) return toast('Type the customer’s name.', true);
+    if (!/^[6-9]\d{9}$/.test(phone)) return toast('Type the customer’s 10-digit mobile number.', true);
+    if (d.delivery === 'door' && (!str(d.address).trim() || !/^[1-8]\d{5}$/.test(str(d.pin).trim()))) return toast('Type the delivery address and its 6-digit PIN code.', true);
+    if (d.type === 'bulk' && negative(d.estimate)) return toast('The estimate can’t be negative.', true);
+    el.disabled = true;
+    const lines = sellOrderLines(S.sell), total = lines.reduce((a, l) => a + l.qty * l.price, 0), at = nowIso();
+    const id = (S.sheet.newId ||= newOrderId()); // kept on the sheet, so a retry after an unclear failure saves the same order
+    const customer = { name: str(d.name).trim().slice(0, 80), phone, delivery: d.delivery === 'door' ? 'door' : 'collect',
+      address: d.delivery === 'door' ? `${str(d.address).trim().slice(0, 240)} ${str(d.pin).trim()}` : '', note: '', offers: '' };
+    const body = { type: d.type === 'bulk' ? 'bulk' : 'special', code: `TB1|${id}|${lines.map((l) => `${l.kind === 'bag' ? 'b' : 'i'}:${l.ref}:${l.qty}:${l.units}:${+l.price.toFixed(2)}`).join(',')}`,
+      lines, customer, raw: '', total, shippingCharged: d.type === 'bulk' ? 0 : ruleShip({ delivery: customer.delivery, pin: str(d.pin).trim() }, total),
+      status: 'new', createdAt: at, updatedAt: at, history: [{ status: 'new', at }], source: 'whatsapp',
+      ...(d.neededBy ? { neededBy: d.neededBy } : {}),
+      ...(d.type === 'bulk' ? { bulk: { estimate: nOrNull(d.estimate) } } : {}) };
+    if (await write(() => setDoc('orders', id, body), `${ORDER_TYPE[body.type]} ${id} saved`)) {
+      S.sell = blankSell(); S.tab = 'orders'; S.sheet = null; renderAll(); window.scrollTo(0, 0);
+      if (S.orders.some((o) => o.id === id)) openOrderSheet(id);
+    } else el.disabled = false;
+  },
   saveSale: async (el) => {
     const m = sellModel(S.sell);
     if (!S.sell.lines.length) return toast('Add at least one bag or item first.', true);
@@ -1895,7 +2133,8 @@ const A = {
     if (negative(d.shippingCharged, d.courierCost, ...Object.values(d.packQty || {}))) return toast('Amounts and packaging counts can’t be negative.', true);
     const m = orderModel(o, d); if (m.unknown.length) return toast('Some lines are not in the Stockroom. Add them first.', true);
     // The sale id comes from the order id, so a retry or a second tap can never record it twice.
-    const saleId = `web-${o.id}`, at = nowIso();
+    const saleId = `${o.type ? 'ord' : 'web'}-${o.id}`, at = nowIso();
+    if (isBulk(o)) { d.shippingCharged = 0; m.sale.shippingCharged = 0; }
     if (!(await write(() => setDoc('sales', saleId, { ...m.sale, createdAt: at })))) return;
     const ok = await write(() => S.db.collection('orders').doc(id).update({ status: 'confirmed', saleId, pack: m.pack, packQty: m.packQty, shippingCharged: n(d.shippingCharged), courierCost: n(d.courierCost),
       updatedAt: at, history: [...(Array.isArray(o.history) ? o.history : []), { status: 'confirmed', at }] }), `Confirmed · stock updated · profit ${inr(m.totals.profit)}`);
@@ -1904,16 +2143,70 @@ const A = {
   orderPaid: async (el) => {
     const { id, draft: d } = S.sheet, o = S.orders.find((x) => x.id === id);
     if (!o) return toast('This order was removed elsewhere.', true);
-    const amount = str(d.payAmt).trim() === '' ? due(o, d) : n(d.payAmt);
+    const kind = nextPayKind(o); if (!kind) return toast('All payments for this order are already recorded.', true);
+    const amount = str(d.payAmt).trim() === '' ? dueFor(o, kind, d) : n(d.payAmt);
     if (!(amount > 0)) return toast('Enter the amount you received.', true);
+    const when = new Date(d.payAt || Date.now());
+    if (Number.isNaN(+when) || +when > Date.now() + 10 * 60e3) return toast('Check the date and time it was paid.', true);
+    const ref = str(d.payRef).trim().slice(0, 60), via = /^(pay|plink)_\w{6,40}$/.test(ref) ? 'razorpay' : VIA[d.payVia] ? d.payVia : 'upi';
+    if (via === 'razorpay' && ref && !/^(pay|plink)_\w{6,40}$/.test(ref)) return toast('A Razorpay payment ID looks like pay_… (or plink_… for a link).', true);
+    if (ref && S.orders.some((x) => paysOf(x).some((p) => p.ref === ref || p.id === ref))) return toast('This payment reference is already recorded on an order.', true);
     el.disabled = true;
-    const payment = { paid: true, amount, ref: str(d.payRef).trim().slice(0, 40), date: d.payDate || today(), at: nowIso() };
-    if (await write(() => S.db.collection('orders').doc(id).update({ payment, updatedAt: nowIso() }), 'Marked paid. You can download the receipt now.')) { S.sheet.orig = JSON.stringify(S.sheet.draft); renderAll(); } else el.disabled = false;
+    const pays = [...paysOf(o), { kind, amount, via, ref, ...(via === 'razorpay' && /^pay_/.test(ref) ? { id: ref } : {}), at: when.toISOString() }];
+    const body = { pays, payment: payMirror(o, pays), updatedAt: nowIso(), ...(kind === 'delivery' ? { shippingCharged: amount } : {}) };
+    if (!(await write(() => S.db.collection('orders').doc(id).update(body), `${PAY_KIND[kind]} recorded`))) { el.disabled = false; return; }
+    // Packaging + delivery is the bulk order's delivery revenue: put it on its sale so profit is right.
+    if (kind === 'delivery') await syncBulkSale(o, amount);
+    Object.assign(S.sheet.draft, { payAmt: '', payRef: '', payAt: localDT() }); renderAll();
   },
-  orderUnpaid: async (el) => {
+  payUndo: async (el) => {
     if (needsConfirm(el)) return;
-    const { id } = S.sheet;
-    if (await write(() => S.db.collection('orders').doc(id).update({ payment: { paid: false }, updatedAt: nowIso() }), 'Marked as not paid')) { S.sheet.draft.payAmt = ''; renderAll(); }
+    const { id } = S.sheet, o = S.orders.find((x) => x.id === id); if (!o) return;
+    const all = paysOf(o), at = all.findIndex((x) => payKey(x) === el.dataset.k), p = all[at];
+    if (!p) return toast('This payment changed meanwhile. Close and reopen the order.', true);
+    const pays = all.filter((_, i) => i !== at), mark = p.id || p.ref;
+    const body = { pays, payment: payMirror(o, pays), updatedAt: nowIso(), ...(mark ? { unmarked: [...(o.unmarked || []), { id: mark, at: nowIso() }] } : {}), ...(p.kind === 'delivery' ? { shippingCharged: 0 } : {}) };
+    if (!(await write(() => S.db.collection('orders').doc(id).update(body), 'Payment removed'))) return;
+    if (p.kind === 'delivery') await syncBulkSale(o, 0);
+    renderAll();
+  },
+  saveBulk: async () => {
+    const { id, draft: d } = S.sheet, o = S.orders.find((x) => x.id === id); if (!o) return;
+    if (negative(d.estimate, d.charge)) return toast('Amounts can’t be negative.', true);
+    const linkAt = d.linkAt ? new Date(d.linkAt) : null;
+    if (linkAt && (Number.isNaN(+linkAt) || +linkAt > Date.now() + 10 * 60e3)) return toast('Check the time the link was sent.', true);
+    if (linkAt && !(n(d.charge) > 0)) return toast('Type the exact charge before the link time.', true);
+    const bagsAt = Date.parse(paysOf(o).find((p) => p.kind === 'bags')?.at || '');
+    const linkChanged = str(d.linkAt) !== (o.bulk?.linkAt ? localDT(o.bulk.linkAt) : '');
+    if (linkAt && linkChanged && !(+linkAt >= bagsAt - 60e3)) return toast('The link can only be sent after the bags are paid: check the time.', true);
+    if (negative(d.courierCost)) return toast('Courier cost can’t be negative.', true);
+    const bulk = { ...(o.bulk || {}), estimate: o.bulk?.linkAt ? o.bulk?.estimate ?? null : nOrNull(d.estimate),
+      ...(o.status !== 'new' ? { charge: nOrNull(d.charge), linkAt: linkAt ? linkAt.toISOString() : null } : {}) };
+    const courier = o.status !== 'new' && str(d.courierCost).trim() !== '' ? n(d.courierCost) : null;
+    if (!(await write(() => S.db.collection('orders').doc(id).update({ bulk, updatedAt: nowIso(), ...(courier != null ? { courierCost: courier } : {}) }), 'Saved'))) return;
+    if (courier != null && o.saleId && S.sales.some((x) => x.id === o.saleId && n(x.courierCost) !== courier)
+      && !(await write(() => S.db.collection('sales').doc(o.saleId).update({ courierCost: courier })))) toast(`Saved, but the sale’s courier cost wasn’t updated: open the sale and set it to ${inr(courier)}.`, true);
+    renderAll();
+  },
+  saveBulkLinkNow: () => { S.sheet.draft.linkAt = localDT(); return A.saveBulk(); },
+  saveFixSale: async () => { const o = S.orders.find((x) => x.id === S.sheet.id); if (o && (await syncBulkSale(o, n(o.shippingCharged)))) { toast('Sale updated'); renderAll(); } },
+  bulkOptOut: async (el) => {
+    if (needsConfirm(el)) return;
+    const o = S.orders.find((x) => x.id === S.sheet.id); if (!o || !higherThanEstimate(o) || hasPay(o, 'delivery')) return toast('This order changed. Close and reopen it.', true);
+    if (await cancelOrderNow(o, { reason: 'Buyer cancelled: packaging + delivery came to more than the estimate', refund: true })) { orderStepAt = Date.now(); renderAll(); afterOrderStep('Order cancelled. Refund the buyer in full.'); }
+  },
+  bulkForfeit: async (el) => {
+    if (needsConfirm(el)) return;
+    const o = S.orders.find((x) => x.id === S.sheet.id), t = o && bulkDates(o);
+    if (!o || hasPay(o, 'delivery') || !(t.holdEnd <= Date.now())) return toast('This order changed. Close and reopen it.', true);
+    if (await cancelOrderNow(o, { reason: 'Packaging + delivery unpaid 7 days after the deadline: cancelled, no refund (bulk order policy)', refund: false, forfeit: paidIn(o),
+      msg: 'Cancelled with no refund · stock put back · bag payment kept as income' })) { orderStepAt = Date.now(); renderAll(); afterOrderStep('Order cancelled with no refund'); }
+  },
+  markRefunded: async (el) => {
+    const { id, draft: d } = S.sheet, o = S.orders.find((x) => x.id === id), owed = o && refundOwed(o); if (!owed) return;
+    el.disabled = true;
+    const refunds = [...(o.refunds || []), { amount: owed, ref: str(d.refundRef).trim().slice(0, 60), at: nowIso() }];
+    if (await write(() => S.db.collection('orders').doc(id).update({ refunds, updatedAt: nowIso() }), `Refund of ${inr(owed)} noted`)) renderAll(); else el.disabled = false;
   },
   orderReceipt: async (el) => {
     const o = S.orders.find((x) => x.id === S.sheet?.id); if (!o?.payment?.paid) return;
@@ -1928,6 +2221,7 @@ const A = {
   },
   saveOrderStatus: async (el) => {
     if (Date.now() - orderStepAt < 1200) return; // the tap that confirmed or moved the order, landing on the new button
+    if (needsConfirm(el)) return;
     const { id, draft: d } = S.sheet, o = S.orders.find((x) => x.id === id), to = el.dataset.v, at = nowIso();
     if (!o || ORDER_NEXT[o.status]?.[0] !== to) return toast('This order changed elsewhere. Close and reopen it.', true);
     const body = { status: to, updatedAt: at, history: [...(Array.isArray(o.history) ? o.history : []), { status: to, at }], ...(o.status === 'packed' ? { tracking: str(d.tracking).trim() } : {}) };
@@ -1940,11 +2234,10 @@ const A = {
   },
   deleteOrderCancel: async (el) => {
     if (needsConfirm(el)) return;
-    const id = S.sheet.id, o = S.orders.find((x) => x.id === id), at = nowIso(); if (!o) return;
-    // Deleting the order's sale puts its items and packaging back into stock.
-    if (o.saleId && S.sales.some((x) => x.id === o.saleId) && !(await write(() => delDoc('sales', o.saleId)))) return;
-    if (await write(() => S.db.collection('orders').doc(id).update({ status: 'cancelled', updatedAt: at, history: [...(Array.isArray(o.history) ? o.history : []), { status: 'cancelled', at }] }),
-      o.saleId ? 'Order cancelled · stock put back' : 'Order cancelled')) { orderStepAt = Date.now(); S.sheet.orig = JSON.stringify(S.sheet.draft); renderAll(); afterOrderStep('Order cancelled'); }
+    const o = S.orders.find((x) => x.id === S.sheet.id); if (!o) return;
+    // Deleting the order's sale puts its items and packaging back into stock; money paid becomes a refund to send.
+    const owed = owedOnCancel(o);
+    if (await cancelOrderNow(o)) { orderStepAt = Date.now(); S.sheet.orig = JSON.stringify(S.sheet.draft); renderAll(); afterOrderStep(owed > 0 ? `Order cancelled. Refund ${inr(owed)}.` : 'Order cancelled'); }
   },
   cancelStale: async (el) => {
     if (needsConfirm(el)) return;
@@ -1974,7 +2267,7 @@ document.addEventListener('click', (e) => {
   if (act !== 'scrim') e.preventDefault();
   // One write action at a time: re-renders during a save redraw enabled buttons,
   // so a second tap must be refused here rather than by el.disabled.
-  if (/^(save|delete|archive|bulkApply|removeCat)/.test(act)) {
+  if (/^(save|delete|archive|bulkApply|removeCat|orderPaid|payUndo|bulkOptOut|bulkForfeit|markRefunded)/.test(act)) {
     if (S.saving) return;
     S.saving = true;
     Promise.resolve(f(el, e)).finally(() => { S.saving = false; });

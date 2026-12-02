@@ -42,6 +42,21 @@ Orders reach the owner in one of two ways, and both carry the same order code:
    tab with **Cancel these N orders** (tap twice). They hold no stock, so nothing changes in stock; each is
    marked cancelled with `cancelReason: 'Unpaid for 24 hours'`, and the hourly task marks it rejected in the
    inbox. The website's payment screen tells buyers to pay within 24 hours.
+   Only website orders that are unpaid are listed (bulk and special orders, and paid orders, never are).
+   **Payments** are a ledger, `pays: [{ kind: order|bags|delivery, amount, via: upi|razorpay|cash, ref, id, at, by }]`,
+   mirrored into `payment` (older orders have only `payment`, read as one UPI payment). Razorpay payments on
+   website orders are recorded by the hourly update (`by: 'hourly'`) from the order inbox; **Undo** on a payment
+   adds it to `unmarked` so the update never puts it back. Cancelling an order that was paid sets `refundDue`;
+   it stays under **Needs you** until **Mark refunded** (`refunds[]`). A website order less than 2 hours old
+   needs a second tap to dispatch (the buyer can still cancel on the site).
+   **Bulk and special orders** (policies.html#bulk) are typed in on **Sell → Save as a bulk or special order**
+   (`type: bulk|special`, `source: 'whatsapp'`, optional `neededBy`; sale id `ord-<id>`). Special orders pay like
+   website orders. Bulk orders: `bulk: { estimate, charge, linkAt }`; bags are paid first, the exact packaging +
+   delivery charge and the time its payment link was sent are saved once packed, and **Mark dispatched** stays off
+   until that second payment is recorded (it also becomes the sale's `shippingCharged`). The order shows the
+   2-hour cancel window (from the bag payment), the 24-hour due time, the 7-day hold and the cancel date; a charge
+   above the estimate offers **Buyer chose to cancel** (full refund), and after the hold **Cancel: unpaid after the
+   hold** cancels with no refund, puts the stock back and records the kept bag money as `sales/forfeit-<id>`.
 5. **Website stock file** saves `stock.json`; put it in `tadaboo/website/` so the site shows
    "Only N left" / "Sold out" and caps quantities. `scripts/sync_stock.py` builds the same file from a
    database dump.
