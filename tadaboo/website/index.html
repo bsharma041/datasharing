@@ -40,8 +40,8 @@
 {"@type":"Question","name":"Can I buy single pencils?","acceptedAnswer":{"@type":"Answer","text":"Yes. Our Unicorn and Racing Car 2B pencils come in a box of 12 for ₹109, or as single pencils at ₹15 each. Mention it in your order note."}},
 {"@type":"Question","name":"How do I pay?","acceptedAnswer":{"@type":"Answer","text":"Online, through Razorpay's secure checkout: UPI, debit or credit card, netbanking or a wallet, for your order total including delivery. For orders sent on WhatsApp, we send you a Razorpay payment link."}},
 {"@type":"Question","name":"Can I return or replace something?","acceptedAnswer":{"@type":"Answer","text":"We don't accept returns or exchanges. If an item arrives damaged, or is wrong or missing, WhatsApp us on 97306 24700 within 24 hours of delivery with your order ID and an unedited unboxing video that starts from the sealed parcel. We replace only the affected items, not the whole bag or box. By default you get store credit for them, valid for 6 months. You can choose a replacement item instead, or a refund to your original payment method if you prefer. Approved refunds reach you within 5–7 working days."}},
-{"@type":"Question","name":"Can I cancel my order?","acceptedAnswer":{"@type":"Answer","text":"Yes, within 2 hours, for a full refund. For an order placed on this website, open “My orders” on the same phone and browser and tap “Cancel order” within 2 hours of ordering. For an order on WhatsApp, including special and bulk orders, WhatsApp us on 97306 24700 with your order ID within 2 hours of paying. The full amount, including delivery, goes back to the way you paid and reaches you in 5–7 working days. After 2 hours, orders can't be cancelled or refunded."}},
-{"@type":"Question","name":"Can I order in bulk, like return gifts for a whole class?","acceptedAnswer":{"@type":"Answer","text":"Yes. 20 or more bags is a bulk order. Need more of a bag than the shop shows, but fewer than 20? That's a special order. For either, WhatsApp us on 97306 24700 with the bags, how many you need and your party date. Before you pay, we confirm the quantity, the price of the bags and the delivery date. If an exact item isn't available, we suggest a similar one of the same type and value. For bulk orders, packaging and delivery charges are confirmed on WhatsApp once your package is ready, and paid then."}}]}
+{"@type":"Question","name":"Can I cancel my order?","acceptedAnswer":{"@type":"Answer","text":"Yes, within 2 hours, for a full refund. For an order placed on this website, open “My orders” on the same phone and browser and tap “Cancel order” within 2 hours of ordering. For an order on WhatsApp, including special and bulk orders, WhatsApp us on 97306 24700 with your order ID within 2 hours of paying. The full amount, including delivery, goes back to the way you paid and reaches you in 5–7 working days. After 2 hours, orders can’t be cancelled for a change of mind. Damaged, wrong or missing items are still covered by our returns policy."}},
+{"@type":"Question","name":"Can I order in bulk, like return gifts for a whole class?","acceptedAnswer":{"@type":"Answer","text":"Yes. 20 or more bags is a bulk order. Need more of a bag than the shop shows, but fewer than 20? That's a special order. For either, WhatsApp us on 97306 24700 with the bags, how many you need and your party date. Before you pay, we confirm the quantity, the price of the bags and the delivery date. If an exact item isn't available, we suggest a similar one of the same type and value. For bulk orders, packaging and delivery charges are confirmed on WhatsApp once your package is ready, and paid then. See our bulk and special order policy."}}]}
 </script>
 <!-- PRERENDER:jsonld --><script type="application/ld+json">
 {
@@ -1010,7 +1010,9 @@ footer .myo{background:none;border:0;cursor:pointer;font:inherit;font-weight:600
 .mine .shelf{display:flex;flex-direction:column;gap:12px;min-width:0}
 .party{align-items:center}
 .party .pill{min-height:44px;min-width:48px;justify-content:center}
-.bulkbtn{width:100%}
+.bulkbtn{width:100%;text-align:center;line-height:1.3;padding-block:8px}
+@media (max-width:340px){#drawerFoot .addrow{flex-wrap:wrap}#drawerFoot .addrow .btn{flex:1 1 100%}}
+@media (max-width:900px){#bagGrid{padding-bottom:72px}}
 .partysum{display:block;font-size:.9rem;font-weight:600;color:var(--ok);text-align:center}
 .arrive{display:flex;align-items:center;gap:8px;font-size:.9rem;color:var(--ink);background:var(--mint);border-radius:14px;padding:10px 12px}
 .arrive svg{width:18px;height:18px;flex:none;color:var(--ok)}
@@ -1034,7 +1036,7 @@ footer .myo{background:none;border:0;cursor:pointer;font:inherit;font-weight:600
 .headbulk svg{width:18px;height:18px;color:var(--wa);flex:none}.headbulk b{color:var(--wa);font-weight:700}
 .headbulk:hover{border-color:var(--wa)}
 @media (max-width:560px){.headbulk{font-size:.82rem;padding:6px 14px 6px 10px;line-height:1.3}}
-.bfbulk{order:3;flex-basis:100%;display:inline-flex;align-items:center;gap:6px;min-height:36px;margin:-4px 0 -6px;font-size:.82rem;font-weight:600;color:var(--wa);text-decoration:underline;text-underline-offset:3px}
+.bfbulk{order:3;flex-basis:100%;display:inline-flex;align-items:center;gap:6px;min-height:44px;margin:-8px 0 -10px;font-size:.82rem;font-weight:600;color:var(--wa);text-decoration:underline;text-underline-offset:3px}
 .bfbulk svg{width:15px;height:15px;flex:none}
 .notify{display:inline-flex;align-items:center;gap:6px;min-height:44px;padding:0 14px;border-radius:999px;border:1px solid var(--line-strong);background:var(--card);font-size:.85rem;font-weight:600;white-space:nowrap}
 .notify svg{width:16px;height:16px;color:var(--wa);flex:none}
@@ -1133,7 +1135,7 @@ footer .myo{background:none;border:0;cursor:pointer;font:inherit;font-weight:600
 
   <section class="bags-sec" id="bags">
     <div class="wrap">
-      <div class="head"><div><span class="kick">Ready, set… gift!</span><h2>Gift bags</h2></div><a class="headbulk" href="https://wa.me/919730624700?text=Hi%20TadaBoo!%20I%27d%20like%20a%20bulk%20order%20%28share%20details%29%3A%20" target="_blank" rel="noopener"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 2a10 10 0 0 0-8.6 15.1L2 22l5-1.3A10 10 0 1 0 12 2zm4.5 12.1c-.2-.1-1.5-.7-1.7-.8s-.4-.1-.6.1-.7.8-.8 1-.3.2-.5.1a6.7 6.7 0 0 1-3.3-2.9c-.3-.4.3-.4.7-1.4.1-.2 0-.3 0-.4l-.8-1.8c-.2-.5-.4-.4-.6-.4h-.5a1 1 0 0 0-.7.3 3 3 0 0 0-.9 2.2 5.2 5.2 0 0 0 1.1 2.7 11.8 11.8 0 0 0 4.5 4c1.7.7 2.3.8 3.2.6a2.7 2.7 0 0 0 1.8-1.3 2.2 2.2 0 0 0 .2-1.3c-.1-.1-.3-.2-.5-.3z"/></svg><span>Buying 20 or more? <b>Bulk order on WhatsApp</b></span></a></div>
+      <div class="head"><div><span class="kick">Ready, set… gift!</span><h2>Gift bags</h2></div><a class="headbulk" href="https://wa.me/919730624700?text=Hi%20TadaBoo!%20I%27d%20like%20a%20bulk%20order%20%28share%20details%29%3A%20" target="_blank" rel="noopener"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 2a10 10 0 0 0-8.6 15.1L2 22l5-1.3A10 10 0 1 0 12 2zm4.5 12.1c-.2-.1-1.5-.7-1.7-.8s-.4-.1-.6.1-.7.8-.8 1-.3.2-.5.1a6.7 6.7 0 0 1-3.3-2.9c-.3-.4.3-.4.7-1.4.1-.2 0-.3 0-.4l-.8-1.8c-.2-.5-.4-.4-.6-.4h-.5a1 1 0 0 0-.7.3 3 3 0 0 0-.9 2.2 5.2 5.2 0 0 0 1.1 2.7 11.8 11.8 0 0 0 4.5 4c1.7.7 2.3.8 3.2.6a2.7 2.7 0 0 0 1.8-1.3 2.2 2.2 0 0 0 .2-1.3c-.1-.1-.3-.2-.5-.3z"/></svg><span>Buying 20 or more bags? <b>Bulk order on WhatsApp</b></span></a></div>
       <div class="pills" id="bagFilters" role="group" aria-label="Filter gift bags"></div>
       <div class="bags" id="bagGrid"><!-- PRERENDER:bags --><div class="bagcard" style="--pc:var(--sky)"><button class="fav " data-fav="b:bts-starter" aria-pressed="false" aria-label="Save Back to School · Starter to favourites"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 20s-7.5-4.6-9.3-9.2C1.5 7.6 3.6 4.5 7 4.5c2 0 3.5 1.1 5 3 1.5-1.9 3-3 5-3 3.4 0 5.5 3.1 4.3 6.3C19.5 15.4 12 20 12 20z"/></svg></button><a class="bagopen" href="bag/bts-starter" data-openbag="bts-starter" aria-haspopup="dialog">
       <span class="ph"><span class="cv"><img src="img/labubu-gel-pen.webp" alt="Back to School · Starter" loading="lazy" decoding="async" width="416" height="520" class="fade"></span><span class="chips" aria-hidden="true"><img src="img/sm/unicorn-pencils.webp" alt="" loading="lazy" decoding="async" width="416" height="520" class="fade"><img src="img/sm/helmet-sharpener.webp" alt="" loading="lazy" decoding="async" width="416" height="520" class="fade"><img src="img/sm/icecream-eraser.webp" alt="" loading="lazy" decoding="async" width="416" height="520" class="fade"></span></span>
@@ -1435,8 +1437,8 @@ footer .myo{background:none;border:0;cursor:pointer;font:inherit;font-weight:600
         <details><summary>Can I buy single pencils?</summary><p>Yes. Our Unicorn and Racing Car 2B pencils come in a box of 12 for ₹109, or as single pencils at ₹15 each. Mention it in your order note.</p></details>
         <details><summary>How do I pay?</summary><p>Online, through Razorpay's secure checkout: UPI, debit or credit card, netbanking or a wallet, for your order total including delivery. For orders sent on WhatsApp, we send you a Razorpay payment link.</p></details>
         <details><summary>Can I return or replace something?</summary><p>We don't accept returns or exchanges. If an item arrives damaged, or is wrong or missing, WhatsApp us on 97306 24700 within 24 hours of delivery with your order ID and an unedited unboxing video that starts from the sealed parcel. We replace only the affected items, not the whole bag or box. By default you get store credit for them, valid for 6 months. You can choose a replacement item instead, or a refund to your original payment method if you prefer. Approved refunds reach you within 5–7 working days.</p></details>
-        <details><summary>Can I cancel my order?</summary><p>Yes, within 2 hours, for a full refund. For an order placed on this website, open “My orders” on the same phone and browser and tap “Cancel order” within 2 hours of ordering. For an order on WhatsApp, including special and bulk orders, WhatsApp us on 97306 24700 with your order ID within 2 hours of paying. The full amount, including delivery, goes back to the way you paid and reaches you in 5–7 working days. After 2 hours, orders can't be cancelled or refunded.</p></details>
-        <details><summary>Can I order in bulk, like return gifts for a whole class?</summary><p>Yes. 20 or more bags is a bulk order. Need more of a bag than the shop shows, but fewer than 20? That&#39;s a special order. For either, <a href="https://wa.me/919730624700?text=Hi%20TadaBoo!%20I%27d%20like%20a%20bulk%20order%20%28share%20details%29%3A%20" target="_blank" rel="noopener">WhatsApp us on 97306 24700</a> with the bags, how many you need and your party date. Before you pay, we confirm the quantity, the price of the bags and the delivery date. If an exact item isn&#39;t available, we suggest a similar one of the same type and value. For bulk orders, packaging and delivery charges are confirmed on WhatsApp once your package is ready, and paid then. See our <a href="policies#bulk">bulk and special order policy</a>.</p></details>
+        <details><summary>Can I cancel my order?</summary><p>Yes, within 2 hours, for a full refund. For an order placed on this website, open “My orders” on the same phone and browser and tap “Cancel order” within 2 hours of ordering. For an order on WhatsApp, including special and bulk orders, WhatsApp us on 97306 24700 with your order ID within 2 hours of paying. The full amount, including delivery, goes back to the way you paid and reaches you in 5–7 working days. After 2 hours, orders can’t be cancelled for a change of mind. Damaged, wrong or missing items are still covered by our <a href="policies#returns">returns policy</a>.</p></details>
+        <details><summary>Can I order in bulk, like return gifts for a whole class?</summary><p>Yes. 20 or more bags is a bulk order. Need more of a bag than the shop shows, but fewer than 20? That&#39;s a special order. For either, <a href="https://wa.me/919730624700?text=Hi%20TadaBoo!%20I%27d%20like%20__%20bags%20of%20__%2C%20needed%20by%20__." target="_blank" rel="noopener">WhatsApp us on 97306 24700</a> with the bags, how many you need and your party date. Before you pay, we confirm the quantity, the price of the bags and the delivery date. If an exact item isn&#39;t available, we suggest a similar one of the same type and value. For bulk orders, packaging and delivery charges are confirmed on WhatsApp once your package is ready, and paid then. See our <a href="policies#bulk">bulk and special order policy</a>.</p></details>
       </div>
       <aside class="askus" aria-labelledby="askTitle">
         <h3 id="askTitle">Still wondering?</h3>
@@ -1928,7 +1930,7 @@ footer .myo{background:none;border:0;cursor:pointer;font:inherit;font-weight:600
   // Party orders: quick quantities for return-gift bags, and a WhatsApp ask when stock runs out.
   // One bulk ask everywhere in the pop-up: an outlined WhatsApp button whose words follow stock.
   const bulkBtn = (b, label) => `<a class="btn line sm bulkbtn" target="_blank" rel="noopener" href="${bulkHref(b)}">${label}</a>`;
-  const needMore = (b, have) => bulkBtn(b, `Need more than ${have}? Special order on WhatsApp`);
+  const needMore = (b, have) => bulkBtn(b, `Need more than ${have}? WhatsApp us`);
   const bulkAsk = (b) => { const a = avail("b:" + b.id) - qty("b:" + b.id); return bulkBtn(b, Number.isFinite(a) && a < 20 ? `${a} ready now · Special order on WhatsApp` : "Need 20 or more? Bulk order on WhatsApp"); };
   function bulkRow(b) {
     const k = "b:" + b.id, room = avail(k) - qty(k);
@@ -2216,8 +2218,8 @@ footer .myo{background:none;border:0;cursor:pointer;font:inherit;font-weight:600
     const settle = (r) => {   // anything that means "no more cancelling here": remember it, redraw, say why
       if (r.cancelled) { noteHere(o.id, "cancelled", { at: r.at || new Date().toISOString(), refunded: Number(r.refunded) || 0, pending: !!r.pending }); renderMine(); renderOrders(); return true; }
       if (r.shopCancelled) { noteHere(o.id, "cancelled", { by: "shop" }); renderMine(); renderOrders(); return true; }
-      if (r.locked) { noteHere(o.id, "noCancel", "locked"); renderOrders(); show(`This order is already on its way, so it can't be cancelled.`); return true; }
-      if (r.late) { noteHere(o.id, "noCancel", "late"); renderOrders(); show(`Orders can be cancelled only within ${CANCEL_HOURS} hours of ordering, and this one is past that.`); return true; }
+      if (r.locked) { noteHere(o.id, "noCancel", "locked"); renderOrders(); show(`This order can't be cancelled any more.`); return true; }
+      if (r.late) { noteHere(o.id, "noCancel", "late"); renderOrders(); show(`Orders can be cancelled only within ${CANCEL_HOURS} hours of ordering, and this one is past that. Items that arrive damaged, wrong or missing are still covered by our <a href="policies#returns">returns policy</a>.`); return true; }
       if (r.busy) { renderOrders(); show(`Too many tries from this network just now. Please ${wa("WhatsApp us to cancel")}, or try again a little later.`); return true; }
       if (r.denied) { noteHere(o.id, "noCancel", "denied"); renderOrders(); show(`This order can't be cancelled from this phone. ${wa("WhatsApp us")} to cancel it.`); return true; }
       return false;
@@ -2256,11 +2258,11 @@ footer .myo{background:none;border:0;cursor:pointer;font:inherit;font-weight:600
   const payable = (o) => !!PAY_URL && !!o && o.how !== "wa" && !o.paid && !o.payState && !o.cancelled && o.at >= PAY_SINCE && Date.now() - o.at < PAY_HOURS * 3600e3;
   // A website order from the online-payment era that can no longer be paid here (time up, or refused).
   const unpaid = (o) => !!o && o.how !== "wa" && !o.paid && !o.cancelled && o.at >= PAY_SINCE && !payable(o);
-  // Buyer cancel (My orders): for website orders placed on this phone, within CANCEL_HOURS, until we confirm them.
+  // Buyer cancel (My orders): for website orders placed on this phone, within CANCEL_HOURS, even after we confirm them.
   // The worker decides; this only chooses when to show the button. Same window as CANCEL_HOURS in the worker.
   const CANCEL_URL = T.orders.url ? T.orders.url + "/cancel" : "", CANCEL_HOURS = 2;
   const cancelable = (o) => !!CANCEL_URL && !!o && o.how !== "wa" && typeof o.ck === "string" && !o.cancelled && !o.noCancel && Date.now() - o.at < CANCEL_HOURS * 3600e3;
-  const cancelBy = (o) => new Date(o.at + CANCEL_HOURS * 3600e3).toLocaleString("en-IN", { weekday: "short", hour: "numeric", minute: "2-digit" });
+  const cancelBy = (o) => new Date(o.at + CANCEL_HOURS * 3600e3).toLocaleString("en-IN", { weekday: "short", hour: "numeric", minute: "2-digit", timeZone: "Asia/Kolkata" }) + " IST";
   const refundText = (o) => { const c = o.cancelled || {};
     if (c.by === "shop") return "We cancelled this order. If you paid, we refund the full amount to the way you paid. It reaches you in 5–7 working days.";
     if (c.refunded > 0 && !c.pending) return `${inr(c.refunded)} refunded to the way you paid. It reaches you in 5–7 working days.`;
@@ -2350,7 +2352,7 @@ footer .myo{background:none;border:0;cursor:pointer;font:inherit;font-weight:600
       <span class="oid num">${esc(o.id)}</span>
       <p>${o.paid ? `We'll WhatsApp or call you on <span class="num">${esc(o.phone || "")}</span> before we pack it.` : `We have your order. We'll call or WhatsApp you on <span class="num">${esc(o.phone || "")}</span> to confirm it.`}</p>
       ${!o.paid && unpaid(o) ? `<p class="err" id="payerr" role="alert">This order isn't paid. <a target="_blank" rel="noopener" href="${waAbout(o)}">WhatsApp us</a> and we'll help.</p>` : ""}
-      ${cancelable(o) ? `<span class="fine">Changed your mind? You can cancel it in My orders until ${esc(cancelBy(o))}.</span>` : ""}
+      ${cancelable(o) ? `<span class="fine">Changed your mind? You can cancel it in My orders for a full refund until ${esc(cancelBy(o))}.</span>` : ""}
       ${o.paid && /^pay_/.test(o.paid) ? `<span class="fine">Razorpay payment ID <span class="num">${esc(o.paid)}</span></span>` : ""}`}`}
       <div class="payqr" id="payqr" hidden></div>
       <ul>${(o.items || []).map((x) => `<li>${esc(x)}</li>`).join("")}</ul>

@@ -47,7 +47,8 @@ instructions in `scripts/scheduled_task.md`):
 1. New website orders in the order inbox (Cloudflare Worker `tadaboo/orders-worker`, https://tadaboo-orders.bsharma-04.workers.dev)
    are copied into Stockroom → Orders as **New** (`import_orders.mjs`). Nothing changes stock yet.
 2. The owner checks the UPI credit and presses **Confirm order and update stock** (or Cancel). The task then marks the
-   inbox lead won / rejected.
+   inbox lead won / rejected. Buyers can cancel a website order for 2 hours after placing it, even after you confirm it,
+   so don't dispatch a website order until 2 hours after it was placed and the task has run since then.
 3. The task dumps the Stockroom, rebuilds `stock.json` / `reviews.json` (`sync_stock.py`), then runs
    `node tadaboo/scripts/prerender.mjs` (see below) and pushes those files plus `index.html` (`publish_live.sh`), so
    sold-out items, bag capacity, prices, offers, best sellers and reviews follow the Stockroom.

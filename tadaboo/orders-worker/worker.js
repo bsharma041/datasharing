@@ -383,7 +383,7 @@ async function refundAll(env, id) {
 
 const cancelView = (o) => ({ success: true, cancelled: true, at: o.cancel.at, refunded: Number(o.refunded_total) || 0, pending: !!(o.refund_pending || o.awaiting_capture) });
 
-// Online cancel is open for CANCEL_HOURS after placing (the page says the same); after that, WhatsApp.
+// Online cancel is open for CANCEL_HOURS after placing (the page says the same), even after the owner confirms; after that, no cancellation.
 const CANCEL_HOURS = 2, CANCEL_TRIES = 20;
 // The buyer cancels their own order from "My orders". confirm: false only says whether it can be cancelled.
 async function cancelOrder(req, env, origin) {

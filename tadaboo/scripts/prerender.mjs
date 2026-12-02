@@ -217,13 +217,15 @@ p{margin:0 0 12px}.info{display:flex;flex-direction:column;gap:6px}
 .more li img{width:100%;height:auto;aspect-ratio:4/5;object-fit:cover;border-radius:12px}.more li b{color:var(--price);font-size:1rem}
 ul.items{list-style:none;padding:0;margin:8px 0 0;display:grid;gap:8px}ul.items li{display:flex;align-items:center;gap:10px}ul.items img{width:48px;height:60px;object-fit:cover;border-radius:8px}
 .share{display:inline-flex;align-items:center;min-height:44px;color:#17795E}
-.bulkcta{display:flex;width:100%;min-height:48px;margin:14px 0 0;border:1px solid #D9C8B8;font-size:.95rem;text-align:center}
+.bulkcta{display:flex;align-items:center;justify-content:center;gap:8px;width:100%;min-height:48px;margin:14px 0 0;border:1.5px solid #A08670;font-size:.95rem;text-align:center}.bulkcta svg{width:18px;height:18px;color:#0F7A3F;flex:none}
 .crumbs{grid-column:1/-1;margin:0;font-size:.92rem;color:var(--muted)}
 .small{font-size:.92rem;color:var(--muted)}footer{padding:24px 0 40px;color:var(--muted);font-size:.9rem}footer a{display:inline-block;padding:12px 0}`;
 // "You may also like": up to four other things that can be bought now. For a gift bag, other gift bags;
 // for a product, the gift bags that hold it, then its category neighbours (catalogue order, starting after it).
 const inStock = (x) => x.left === null || x.left > 0;
 const moreCard = (x) => `<li><a href="/${x.url}"><img src="/${x.image}" alt="" loading="lazy" width="416" height="520">${esc(x.name)}<b>${inr(x.d.price)}</b></a></li>`;
+// WhatsApp mark for the bag page "need more" link (same icon as the shop's Gift bags header).
+const WA_ICON = `<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 2a10 10 0 0 0-8.6 15.1L2 22l5-1.3A10 10 0 1 0 12 2zm4.5 12.1c-.2-.1-1.5-.7-1.7-.8s-.4-.1-.6.1-.7.8-.8 1-.3.2-.5.1a6.7 6.7 0 0 1-3.3-2.9c-.3-.4.3-.4.7-1.4.1-.2 0-.3 0-.4l-.8-1.8c-.2-.5-.4-.4-.6-.4h-.5a1 1 0 0 0-.7.3 3 3 0 0 0-.9 2.2 5.2 5.2 0 0 0 1.1 2.7 11.8 11.8 0 0 0 4.5 4c1.7.7 2.3.8 3.2.6a2.7 2.7 0 0 0 1.8-1.3 2.2 2.2 0 0 0 .2-1.3c-.1-.1-.3-.2-.5-.3z"/></svg>`;
 function related(e) {
   const bags = entries.filter((x) => x.kind === "b" && x.id !== e.id && inStock(x));
   let picks;
@@ -284,7 +286,7 @@ ${VISIT}
     <div class="buy">${out
       ? `<a class="cta" href="https://wa.me/${T.whatsapp}?text=${encodeURIComponent(`Hi TadaBoo! Please tell me when ${e.name} is back in stock.`)}" target="_blank" rel="noopener">Tell me when it's back</a><a class="cta line" href="/?open=${e.kind}:${e.id}">See it in the shop</a>`
       : `<a class="cta" href="/?add=${e.kind}:${e.id}">Add to bag · ${inr(d.price)}</a><a class="cta line" href="https://wa.me/${T.whatsapp}?text=${encodeURIComponent(`Hi TadaBoo! A question about ${e.name}:`)}" target="_blank" rel="noopener">Ask on WhatsApp</a>`}</div>
-    ${out ? "" : `<a class="cta line bulkcta" href="https://wa.me/${T.whatsapp}?text=${encodeURIComponent(`Hi TadaBoo! I'd like __ × ${e.name}, needed by __.`)}" target="_blank" rel="noopener">${e.left !== null && e.left < 20 ? `${e.left} ready now · Special order on WhatsApp` : "Need 20 or more? Bulk order on WhatsApp"}</a>`}
+    ${out || e.kind !== "b" ? "" : `<a class="cta line bulkcta" href="https://wa.me/${T.whatsapp}?text=${encodeURIComponent(`Hi TadaBoo! I'd like __ × ${e.name}, needed by __.`)}" target="_blank" rel="noopener">${WA_ICON}${e.left !== null && e.left < 20 ? `${e.left} ready now · Special order on WhatsApp` : "Need 20 or more? Bulk order on WhatsApp"}</a>`}
     <p style="margin:12px 0 0"><a class="share" href="https://wa.me/?text=${encodeURIComponent(`Look at this from TadaBoo: ${e.name}, ${inr(d.price)} ${abs}?s=share`)}" target="_blank" rel="noopener">Share on WhatsApp</a></p>
     <p class="small" style="margin-top:14px">Delivered anywhere in India in ${T.deliveryDays || "7–10 days"}. Delivery ${inr(D.rates.india)} (${inr(D.rates.remote)} to the North East), free when items total ${inr(D.freeAbove)} or more. Every order comes with a thank-you card and a bookmark.</p>
     <p class="small">Colours, characters or designs may vary from the photo with availability. The product type and value stay the same. <a href="/policies#returns">Replacements and refunds</a> · Pay by UPI, card, netbanking or wallet · <a href="/about">About TadaBoo</a></p>
@@ -368,7 +370,7 @@ TadaBoo sells stationery and ready-to-gift bags in India. Shoppers pick a ready-
 - We deliver anywhere in India, in ${T.deliveryDays || "7–10 days"} from your order.
 - Orders with items worth ${inr(D.freeAbove)} or more ship free. Smaller orders pay ${inr(D.rates.india)}, or ${inr(D.rates.remote)} to the North East (Assam, Arunachal Pradesh, Manipur, Meghalaya, Mizoram, Nagaland, Sikkim and Tripura).
 - Payment is online through Razorpay: UPI, debit or credit card, netbanking or a wallet, for the order total including delivery. Orders placed on WhatsApp get a Razorpay payment link.
-- Cancelling: any order can be cancelled for a full refund within 2 hours (a website order in “My orders” within 2 hours of ordering; a WhatsApp order, including special and bulk orders, by messaging the shop within 2 hours of paying). The full amount, including delivery, is refunded through Razorpay to the original payment method, in 5–7 working days. After 2 hours, orders can't be cancelled or refunded.
+- Cancelling: any order can be cancelled for a full refund within 2 hours (a website order in “My orders” within 2 hours of ordering; a WhatsApp order, including special and bulk orders, by messaging the shop within 2 hours of paying). The full amount, including delivery, is refunded through Razorpay to the original payment method, in 5–7 working days. After 2 hours, orders can't be cancelled for a change of mind. Damaged, wrong or missing items are still covered by the returns policy (https://www.tadaboo.com/policies#returns).
 
 ## Contact
 
