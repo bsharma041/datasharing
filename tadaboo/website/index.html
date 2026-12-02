@@ -41,7 +41,7 @@
 {"@type":"Question","name":"How do I pay?","acceptedAnswer":{"@type":"Answer","text":"Online, through Razorpay's secure checkout: UPI, debit or credit card, netbanking or a wallet, for your order total including delivery. For orders sent on WhatsApp, we send you a Razorpay payment link."}},
 {"@type":"Question","name":"Can I return or replace something?","acceptedAnswer":{"@type":"Answer","text":"We don't accept returns or exchanges. If an item arrives damaged, or is wrong or missing, WhatsApp us on 97306 24700 within 24 hours of delivery with your order ID and an unedited unboxing video that starts from the sealed parcel. We replace only the affected items, not the whole bag or box. By default you get store credit for them, valid for 6 months. You can choose a replacement item instead, or a refund to your original payment method if you prefer. Approved refunds reach you within 5–7 working days."}},
 {"@type":"Question","name":"Can I cancel my order?","acceptedAnswer":{"@type":"Answer","text":"Yes. For an order placed on this website, open “My orders” on the same phone and browser and tap “Cancel order” within 2 hours of ordering, as long as we haven't confirmed it yet. If you've paid, the full amount, including delivery, is refunded automatically to the way you paid and reaches you in 5–7 working days. After that, or for an order sent on WhatsApp, WhatsApp us on 97306 24700 with your order ID any time before we dispatch it, and we refund you the same way. Once dispatched, an order can't be cancelled."}},
-{"@type":"Question","name":"Can I order in bulk, like return gifts for a whole class?","acceptedAnswer":{"@type":"Answer","text":"Yes. For 10 or more of a bag, or more than the shop shows in stock, WhatsApp us on 97306 24700 with the bag, how many you need and your party date. We confirm what we can pack before you pay. If an exact item isn't available, we suggest a similar one of the same type and value. Extra bags or items may take 4–5 days on top of the usual 7–10 day delivery, so message us 2–3 weeks before the party."}}]}
+{"@type":"Question","name":"Can I order in bulk, like return gifts for a whole class?","acceptedAnswer":{"@type":"Answer","text":"Yes. For 10 or more of a bag, or more than the shop shows in stock, WhatsApp us on 97306 24700 with the bag, how many you need and your party date. We confirm what we can pack before you pay. If an exact item isn't available, we suggest a similar one of the same type and value. We confirm the delivery date when you message us."}}]}
 </script>
 <!-- PRERENDER:jsonld --><script type="application/ld+json">
 {
@@ -1030,12 +1030,10 @@ footer .myo{background:none;border:0;cursor:pointer;font:inherit;font-weight:600
 .ql{font-size:.78rem;font-weight:700;letter-spacing:.14em;text-transform:uppercase;color:var(--muted);margin-right:4px;white-space:nowrap}
 .budget{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-top:12px}
 @media (max-width:560px){.quick,.budget{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none;margin-inline:calc(-1 * var(--gutter));padding-inline:var(--gutter)}.quick::-webkit-scrollbar,.budget::-webkit-scrollbar{display:none}.quick .pill,.budget .pill{padding:0 14px;font-size:.88rem;flex:none}.quick{margin-bottom:20px}}
-.bulkbar{display:flex;align-items:center;gap:14px;margin:0 0 22px;padding:14px 16px;border-radius:18px;background:var(--card);border:1px solid var(--line-strong);color:var(--ink);text-decoration:none;font-size:.92rem;line-height:1.45}
-.bulkbar:hover{border-color:var(--wa)}
-.bb-ic{flex:none;width:44px;height:44px;border-radius:50%;background:var(--mint);color:var(--wa);display:grid;place-items:center}.bb-ic svg{width:22px;height:22px}
-.bb-t{flex:1;min-width:0}.bb-t b{display:block;font-size:1rem}
-.bb-go{flex:none;font-weight:700;color:var(--wa);white-space:nowrap}
-@media (max-width:560px){.bulkbar{align-items:flex-start;flex-wrap:wrap;gap:10px 12px;padding:12px 14px;font-size:.86rem}.bb-ic{width:36px;height:36px}.bb-ic svg{width:18px;height:18px}.bb-t{flex-basis:calc(100% - 48px)}.bb-go{margin-left:48px;min-height:32px;display:inline-flex;align-items:center}}
+.headbulk{display:inline-flex;align-items:center;gap:8px;min-height:44px;padding:0 16px 0 12px;border-radius:999px;border:1px solid var(--line-strong);background:var(--card);color:var(--ink);font-size:.88rem;text-decoration:none}
+.headbulk svg{width:18px;height:18px;color:var(--wa);flex:none}.headbulk b{color:var(--wa);font-weight:700}
+.headbulk:hover{border-color:var(--wa)}
+@media (max-width:560px){.headbulk{font-size:.82rem;padding:6px 14px 6px 10px;line-height:1.3}}
 .bfbulk{order:3;flex-basis:100%;display:inline-flex;align-items:center;gap:6px;min-height:36px;margin:-4px 0 -6px;font-size:.82rem;font-weight:600;color:var(--wa);text-decoration:underline;text-underline-offset:3px}
 .bfbulk svg{width:15px;height:15px;flex:none}
 .notify{display:inline-flex;align-items:center;gap:6px;min-height:44px;padding:0 14px;border-radius:999px;border:1px solid var(--line-strong);background:var(--card);font-size:.85rem;font-weight:600;white-space:nowrap}
@@ -1135,9 +1133,8 @@ footer .myo{background:none;border:0;cursor:pointer;font:inherit;font-weight:600
 
   <section class="bags-sec" id="bags">
     <div class="wrap">
-      <div class="head"><div><span class="kick">Ready, set… gift!</span><h2>Gift bags</h2></div></div>
+      <div class="head"><div><span class="kick">Ready, set… gift!</span><h2>Gift bags</h2></div><a class="headbulk" href="https://wa.me/919730624700?text=Hi%20TadaBoo!%20I%27d%20like%20a%20bulk%20order%3A%20__%20bags%20of%20__%2C%20needed%20by%20__." target="_blank" rel="noopener"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 2a10 10 0 0 0-8.6 15.1L2 22l5-1.3A10 10 0 1 0 12 2zm4.5 12.1c-.2-.1-1.5-.7-1.7-.8s-.4-.1-.6.1-.7.8-.8 1-.3.2-.5.1a6.7 6.7 0 0 1-3.3-2.9c-.3-.4.3-.4.7-1.4.1-.2 0-.3 0-.4l-.8-1.8c-.2-.5-.4-.4-.6-.4h-.5a1 1 0 0 0-.7.3 3 3 0 0 0-.9 2.2 5.2 5.2 0 0 0 1.1 2.7 11.8 11.8 0 0 0 4.5 4c1.7.7 2.3.8 3.2.6a2.7 2.7 0 0 0 1.8-1.3 2.2 2.2 0 0 0 .2-1.3c-.1-.1-.3-.2-.5-.3z"/></svg><span>Buying 10 or more? <b>Bulk order on WhatsApp</b></span></a></div>
       <div class="pills" id="bagFilters" role="group" aria-label="Filter gift bags"></div>
-      <a class="bulkbar" href="https://wa.me/919730624700?text=Hi%20TadaBoo!%20I%27d%20like%20a%20bulk%20order%3A%20__%20bags%20of%20__%2C%20needed%20by%20__." target="_blank" rel="noopener"><span class="bb-ic"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 2a10 10 0 0 0-8.6 15.1L2 22l5-1.3A10 10 0 1 0 12 2zm4.5 12.1c-.2-.1-1.5-.7-1.7-.8s-.4-.1-.6.1-.7.8-.8 1-.3.2-.5.1a6.7 6.7 0 0 1-3.3-2.9c-.3-.4.3-.4.7-1.4.1-.2 0-.3 0-.4l-.8-1.8c-.2-.5-.4-.4-.6-.4h-.5a1 1 0 0 0-.7.3 3 3 0 0 0-.9 2.2 5.2 5.2 0 0 0 1.1 2.7 11.8 11.8 0 0 0 4.5 4c1.7.7 2.3.8 3.2.6a2.7 2.7 0 0 0 1.8-1.3 2.2 2.2 0 0 0 .2-1.3c-.1-.1-.3-.2-.5-.3z"/></svg></span><span class="bb-t"><b>Need 10 or more bags?</b> For a class, party or event, WhatsApp us for a bulk order. Extra bags or items may take 4–5 days on top of the usual 7&#8209;10&nbsp;day delivery.</span><span class="bb-go">WhatsApp us<span aria-hidden="true"> →</span></span></a>
       <div class="bags" id="bagGrid"><!-- PRERENDER:bags --><div class="bagcard" style="--pc:var(--sky)"><button class="fav " data-fav="b:bts-starter" aria-pressed="false" aria-label="Save Back to School · Starter to favourites"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 20s-7.5-4.6-9.3-9.2C1.5 7.6 3.6 4.5 7 4.5c2 0 3.5 1.1 5 3 1.5-1.9 3-3 5-3 3.4 0 5.5 3.1 4.3 6.3C19.5 15.4 12 20 12 20z"/></svg></button><a class="bagopen" href="bag/bts-starter" data-openbag="bts-starter" aria-haspopup="dialog">
       <span class="ph"><span class="cv"><img src="img/labubu-gel-pen.webp" alt="Back to School · Starter" loading="lazy" decoding="async" width="416" height="520" class="fade"></span><span class="chips" aria-hidden="true"><img src="img/sm/unicorn-pencils.webp" alt="" loading="lazy" decoding="async" width="416" height="520" class="fade"><img src="img/sm/helmet-sharpener.webp" alt="" loading="lazy" decoding="async" width="416" height="520" class="fade"><img src="img/sm/icecream-eraser.webp" alt="" loading="lazy" decoding="async" width="416" height="520" class="fade"></span></span>
       <span class="row"><span class="nm">Back to School · Starter</span><span class="price">₹199</span></span>
@@ -1439,7 +1436,7 @@ footer .myo{background:none;border:0;cursor:pointer;font:inherit;font-weight:600
         <details><summary>How do I pay?</summary><p>Online, through Razorpay's secure checkout: UPI, debit or credit card, netbanking or a wallet, for your order total including delivery. For orders sent on WhatsApp, we send you a Razorpay payment link.</p></details>
         <details><summary>Can I return or replace something?</summary><p>We don't accept returns or exchanges. If an item arrives damaged, or is wrong or missing, WhatsApp us on 97306 24700 within 24 hours of delivery with your order ID and an unedited unboxing video that starts from the sealed parcel. We replace only the affected items, not the whole bag or box. By default you get store credit for them, valid for 6 months. You can choose a replacement item instead, or a refund to your original payment method if you prefer. Approved refunds reach you within 5–7 working days.</p></details>
         <details><summary>Can I cancel my order?</summary><p>Yes. For an order placed on this website, open “My orders” on the same phone and browser and tap “Cancel order” within 2 hours of ordering, as long as we haven't confirmed it yet. If you've paid, the full amount, including delivery, is refunded automatically to the way you paid and reaches you in 5–7 working days. After that, or for an order sent on WhatsApp, WhatsApp us on 97306 24700 with your order ID any time before we dispatch it, and we refund you the same way. Once dispatched, an order can't be cancelled.</p></details>
-        <details><summary>Can I order in bulk, like return gifts for a whole class?</summary><p>Yes. For 10 or more of a bag, or more than the shop shows in stock, <a href="https://wa.me/919730624700?text=Hi%20TadaBoo!%20I%27d%20like%20a%20bulk%20order%3A%20" target="_blank" rel="noopener">WhatsApp us on 97306 24700</a> with the bag, how many you need and your party date. We confirm what we can pack before you pay. If an exact item isn&#39;t available, we suggest a similar one of the same type and value. Extra bags or items may take 4–5 days on top of the usual 7–10 day delivery, so message us 2–3 weeks before the party.</p></details>
+        <details><summary>Can I order in bulk, like return gifts for a whole class?</summary><p>Yes. For 10 or more of a bag, or more than the shop shows in stock, <a href="https://wa.me/919730624700?text=Hi%20TadaBoo!%20I%27d%20like%20a%20bulk%20order%3A%20" target="_blank" rel="noopener">WhatsApp us on 97306 24700</a> with the bag, how many you need and your party date. We confirm what we can pack before you pay. If an exact item isn&#39;t available, we suggest a similar one of the same type and value. We confirm the delivery date when you message us.</p></details>
       </div>
       <aside class="askus" aria-labelledby="askTitle">
         <h3 id="askTitle">Still wondering?</h3>
@@ -1933,20 +1930,19 @@ footer .myo{background:none;border:0;cursor:pointer;font:inherit;font-weight:600
   // Shown on every bag: bulk buyers can't see past the stock cap, so tell them up front.
   // When stock is under 10, ask about "more than" what we have instead.
   const bulkAsk = (b) => { const a = avail("b:" + b.id); return Number.isFinite(a) && a < 10 ? needMore(b, a) : `<span class="bulkmore">Need 10 or more? <a target="_blank" rel="noopener" href="${bulkHref(b)}">WhatsApp us for a bulk order</a></span>`; };
-  const timing = `<span class="small">Extra bags or items may take 4–5 days on top of the usual 7–10 day delivery.</span>`;
   function bulkRow(b) {
     const k = "b:" + b.id, room = avail(k) - qty(k);
-    if (room <= 0) return avail(k) > 0 ? needMore(b, avail(k)) + timing : "";
+    if (room <= 0) return avail(k) > 0 ? needMore(b, avail(k)) : "";
     // Quick quantities only up to what is in stock; below 5, one clear WhatsApp ask instead.
     const opts = [5, 10, 15, 20].filter((n) => n <= room);
-    if (b.occasion === "return" && !opts.length) return `<a class="btn line sm" target="_blank" rel="noopener" href="${bulkHref(b)}">${room} ready now · WhatsApp us for more</a>` + timing;
+    if (b.occasion === "return" && !opts.length) return `<a class="btn line sm" target="_blank" rel="noopener" href="${bulkHref(b)}">${room} ready now · WhatsApp us for more</a>`;
     const chips = b.occasion === "return" && room > 1 ? `<div class="qchips party" role="group" aria-label="Quick quantity"><span class="small">Party quantity:</span>${opts.map((n) => `<button class="pill" type="button" data-setq="${n}" aria-pressed="${detailQty === n}">${n}</button>`).join("")}</div>` : "";
     // Party maths in one line: how many, what it costs, and whether delivery is free.
     const items = b.price * detailQty, free = Number.isFinite(D.freeAbove) && items >= D.freeAbove;
     const sum = b.occasion === "return" && detailQty > 1 ? `<span class="partysum num">${detailQty} bags · ${inr(items)} · ${free ? "free delivery" : `${inr(D.freeAbove - items)} more for free delivery`}</span>` : "";
     // Party sum showing and still room to add: skip the bulk ask to keep the footer short.
     const capped = Number.isFinite(room) && detailQty >= room;
-    return chips + sum + (capped ? needMore(b, avail(k)) + timing : sum ? "" : bulkAsk(b) + timing);
+    return chips + sum + (capped ? needMore(b, avail(k)) : sum ? "" : bulkAsk(b));
   }
   function orderText() {
     const t = totals();

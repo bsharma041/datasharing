@@ -147,7 +147,7 @@ ${foot}`;
     const title = "Return Gift Bags & Birthday Hampers for Kids", h1 = "Return gift bags and birthday hampers for kids";
     const desc = `Ready-packed return gift bags and birthday hampers for kids, filled with stationery and craft kits. ${all.length} gift bags${f !== null ? ` from ${inr(f)}` : ""}, delivered anywhere in India.`;
     const faq = [
-      ["Can I order in bulk, like return gifts for a whole class?", `Yes. For 10 or more of a bag, or more than the shop shows in stock, WhatsApp us on ${T.phone} with the bag, how many you need and your party date. We confirm what we can pack before you pay. If an exact item isn't available, we suggest a similar one of the same type and value. Extra bags or items may take 4–5 days on top of the usual 7–10 day delivery, so message us 2–3 weeks before the party.`],
+      ["Can I order in bulk, like return gifts for a whole class?", `Yes. For 10 or more of a bag, or more than the shop shows in stock, WhatsApp us on ${T.phone} with the bag, how many you need and your party date. We confirm what we can pack before you pay. If an exact item isn't available, we suggest a similar one of the same type and value. We confirm the delivery date when you message us.`],
       ["Can I choose what goes in the bag?", `Yes. Build your own: pick single items and we pack them together. Every order needs items worth at least ${inr(T.minOrder)} before delivery, gift bags included.`],
       ["What comes with every order?", "A thank-you card and a TadaBoo bookmark."], ...FAQ];
     out[url + "index.html"] = `${head(title, desc, url, ld(url, h1, [["Gift bags"]], all, faq))}
