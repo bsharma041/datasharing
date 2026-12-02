@@ -1688,8 +1688,8 @@ footer .myo{background:none;border:0;cursor:pointer;font:inherit;font-weight:600
   const bagMatch = (b) => bagF === "all" || b.occasion === bagF || b.for === bagF || (bagF === "school" && (b.occasion === "create" || b.occasion === "artist"));
   const chips = (b) => b.items.filter((id) => id !== (b.cover || b.items[0])).map((id) => pic(thumb(id))).join("");
   const bulkHref = (b) => `https://wa.me/${T.whatsapp}?text=${encodeURIComponent(`Hi TadaBoo! I'd like __ × ${b.name}, needed by __.`)}`;
-  // Every in-stock bag card carries the same bulk link.
-  const bulkCue = (b) => { const a = avail("b:" + b.id); return a > 0 ? `<a class="bfbulk" target="_blank" rel="noopener" href="${bulkHref(b)}" aria-label="Bulk order of ${esc(b.name)} on WhatsApp">${waIcon}Bulk order</a>` : ""; };
+  // Every in-stock bag card carries the same "Need more?" WhatsApp link (bulk or special order).
+  const bulkCue = (b) => { const a = avail("b:" + b.id); return a > 0 ? `<a class="bfbulk" target="_blank" rel="noopener" href="${bulkHref(b)}" aria-label="Need more of ${esc(b.name)}? WhatsApp us">${waIcon}Need more?</a>` : ""; };
   const stockTag = (k) => { const a = avail(k); return a <= 0 ? `<span class="inbag">Sold out</span>` : a <= 3 ? `<span class="inbag">Only ${a} left</span>` : ""; };
   const askLink = (name) => `<a class="btn line" target="_blank" rel="noopener" href="https://wa.me/${T.whatsapp}?text=${encodeURIComponent(`Hi TadaBoo! Is ${name} back in stock?`)}">Sold out · ask us on WhatsApp</a>`;
   const notifyLink = (name) => `<a class="notify" target="_blank" rel="noopener" href="https://wa.me/${T.whatsapp}?text=${encodeURIComponent(`Hi TadaBoo! Please tell me when ${name} is back in stock.`)}" aria-label="Tell me on WhatsApp when ${esc(name)} is back">${waIcon}Notify me</a>`;
