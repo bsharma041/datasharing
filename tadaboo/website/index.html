@@ -1008,10 +1008,10 @@ footer .myo{background:none;border:0;cursor:pointer;font:inherit;font-weight:600
 @media (min-width:900px){.mine .box{display:grid;grid-template-columns:1fr 1fr;column-gap:28px}.mine .box>.head,.mine .box>.nudges{grid-column:1/-1}.mine .shelf{min-width:0;display:flex;flex-direction:column;gap:12px}}
 .mine .shelf{display:flex;flex-direction:column;gap:12px;min-width:0}
 .party{align-items:center}
-.party .pill{min-height:38px;min-width:48px;justify-content:center}
-.more{font-size:.85rem;text-align:center}
+.party .pill{min-height:44px;min-width:48px;justify-content:center}
+.bulkmore{font-size:.85rem;text-align:center}
 .partysum{display:block;font-size:.9rem;font-weight:600;color:var(--ok);text-align:center}
-.more a{font-weight:600;text-decoration:underline;text-underline-offset:4px;color:var(--ink);display:inline-flex;align-items:center;min-height:44px}
+.bulkmore a{font-weight:600;text-decoration:underline;text-underline-offset:4px;color:var(--ink);display:inline-block;padding:12px 0;margin:-12px 0}
 .arrive{display:flex;align-items:center;gap:8px;font-size:.9rem;color:var(--ink);background:var(--mint);border-radius:14px;padding:10px 12px}
 .arrive svg{width:18px;height:18px;flex:none;color:var(--ok)}
 .tags a{display:block;font:inherit;color:inherit;padding:9px 14px;border-radius:inherit}
@@ -1918,17 +1918,17 @@ footer .myo{background:none;border:0;cursor:pointer;font:inherit;font-weight:600
   }
   // Party orders: quick quantities for return-gift bags, and a WhatsApp ask when stock runs out.
   const bulkHref = (b) => `https://wa.me/${T.whatsapp}?text=${encodeURIComponent(`Hi TadaBoo! I'd like a bulk order: __ × ${b.name}, needed by __.`)}`;
-  const needMore = (b, have) => `<span class="more">Need more than ${have}? <a target="_blank" rel="noopener" href="${bulkHref(b)}">WhatsApp us for a bulk order</a></span>`;
+  const needMore = (b, have) => `<span class="bulkmore">Need more than ${have}? <a target="_blank" rel="noopener" href="${bulkHref(b)}">WhatsApp us for a bulk order</a></span>`;
   // Shown on every bag: bulk buyers can't see past the stock cap, so tell them up front.
   // When stock is under 10, ask about "more than" what we have instead.
-  const bulkAsk = (b) => { const a = avail("b:" + b.id); return Number.isFinite(a) && a < 10 ? needMore(b, a) : `<span class="more">Need 10 or more? <a target="_blank" rel="noopener" href="${bulkHref(b)}">WhatsApp us for a bulk order</a></span>`; };
+  const bulkAsk = (b) => { const a = avail("b:" + b.id); return Number.isFinite(a) && a < 10 ? needMore(b, a) : `<span class="bulkmore">Need 10 or more? <a target="_blank" rel="noopener" href="${bulkHref(b)}">WhatsApp us for a bulk order</a></span>`; };
   const timing = `<span class="small">Extra bags or items may take 4–5 days on top of the usual 7–10 day delivery.</span>`;
   function bulkRow(b) {
     const k = "b:" + b.id, room = avail(k) - qty(k);
     if (room <= 0) return avail(k) > 0 ? needMore(b, avail(k)) + timing : "";
     // Quick quantities only up to what is in stock; below 5, one clear WhatsApp ask instead.
     const opts = [5, 10, 15, 20].filter((n) => n <= room);
-    if (b.occasion === "return" && !opts.length) return `<a class="btn line sm" target="_blank" rel="noopener" href="${bulkHref(b)}">${room} ready now · Need more? WhatsApp us for a bulk order</a>` + timing;
+    if (b.occasion === "return" && !opts.length) return `<a class="btn line sm" target="_blank" rel="noopener" href="${bulkHref(b)}">${room} ready now · WhatsApp us for more</a>` + timing;
     const chips = b.occasion === "return" && room > 1 ? `<div class="qchips party" role="group" aria-label="Quick quantity"><span class="small">Party quantity:</span>${opts.map((n) => `<button class="pill" type="button" data-setq="${n}" aria-pressed="${detailQty === n}">${n}</button>`).join("")}</div>` : "";
     // Party maths in one line: how many, what it costs, and whether delivery is free.
     const items = b.price * detailQty, free = Number.isFinite(D.freeAbove) && items >= D.freeAbove;

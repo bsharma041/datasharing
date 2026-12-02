@@ -217,7 +217,7 @@ p{margin:0 0 12px}.info{display:flex;flex-direction:column;gap:6px}
 .more li img{width:100%;height:auto;aspect-ratio:4/5;object-fit:cover;border-radius:12px}.more li b{color:var(--price);font-size:1rem}
 ul.items{list-style:none;padding:0;margin:8px 0 0;display:grid;gap:8px}ul.items li{display:flex;align-items:center;gap:10px}ul.items img{width:48px;height:60px;object-fit:cover;border-radius:8px}
 .share{display:inline-flex;align-items:center;min-height:44px;color:#17795E}
-.bulk{background:#FFF4D6;border-radius:14px;padding:12px 14px;margin:12px 0 0;font-size:.92rem}.bulk a{font-weight:600;color:#17795E;display:inline-flex;align-items:center;min-height:44px}
+.bulk{background:#FFF4D6;border-radius:14px;padding:12px 14px;margin:12px 0 0;font-size:.92rem}.bulk a{font-weight:600;color:#17795E;display:inline-block;padding:12px 0;margin:-12px 0}
 .crumbs{grid-column:1/-1;margin:0;font-size:.92rem;color:var(--muted)}
 .small{font-size:.92rem;color:var(--muted)}footer{padding:24px 0 40px;color:var(--muted);font-size:.9rem}footer a{display:inline-block;padding:12px 0}`;
 // "You may also like": up to four other things that can be bought now. For a gift bag, other gift bags;
@@ -284,7 +284,7 @@ ${VISIT}
     <div class="buy">${out
       ? `<a class="cta" href="https://wa.me/${T.whatsapp}?text=${encodeURIComponent(`Hi TadaBoo! Please tell me when ${e.name} is back in stock.`)}" target="_blank" rel="noopener">Tell me when it's back</a><a class="cta line" href="/?open=${e.kind}:${e.id}">See it in the shop</a>`
       : `<a class="cta" href="/?add=${e.kind}:${e.id}">Add to bag · ${inr(d.price)}</a><a class="cta line" href="https://wa.me/${T.whatsapp}?text=${encodeURIComponent(`Hi TadaBoo! A question about ${e.name}:`)}" target="_blank" rel="noopener">Ask on WhatsApp</a>`}</div>
-    ${out ? "" : `<p class="bulk"><b>${e.left !== null && e.left < 10 ? `Need more than ${e.left}?` : "Need 10 or more?"}</b> <a href="https://wa.me/${T.whatsapp}?text=${encodeURIComponent(`Hi TadaBoo! I'd like a bulk order: __ × ${e.name}, needed by __.`)}" target="_blank" rel="noopener">WhatsApp us for a bulk order</a>. Extra bags or items may take 4–5 days on top of the usual 7–10 day delivery.</p>`}
+    ${out ? "" : `<p class="bulk"><b>${e.left !== null && e.left < 10 ? `Need more than ${e.left}?` : "Need 10 or more?"}</b> <a href="https://wa.me/${T.whatsapp}?text=${encodeURIComponent(`Hi TadaBoo! I'd like a bulk order: __ × ${e.name}, needed by __.`)}" target="_blank" rel="noopener">WhatsApp us for a bulk order</a>. Extra bags or items may take 4–5 days on top of the usual 7&#8209;10&nbsp;day delivery.</p>`}
     <p style="margin:12px 0 0"><a class="share" href="https://wa.me/?text=${encodeURIComponent(`Look at this from TadaBoo: ${e.name}, ${inr(d.price)} ${abs}?s=share`)}" target="_blank" rel="noopener">Share on WhatsApp</a></p>
     <p class="small" style="margin-top:14px">Delivered anywhere in India in ${T.deliveryDays || "7–10 days"}. Delivery ${inr(D.rates.india)} (${inr(D.rates.remote)} to the North East), free when items total ${inr(D.freeAbove)} or more. Every order comes with a thank-you card and a bookmark.</p>
     <p class="small">Colours, characters or designs may vary from the photo with availability. The product type and value stay the same. <a href="/policies#returns">Replacements and refunds</a> · Pay by UPI, card, netbanking or wallet · <a href="/about">About TadaBoo</a></p>
