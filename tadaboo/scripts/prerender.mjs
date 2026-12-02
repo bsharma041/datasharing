@@ -361,16 +361,17 @@ TadaBoo sells stationery and ready-to-gift bags in India. Shoppers pick a ready-
 - Gift bags: ${bagPrices.length} ready-made gift bags, priced from ${inr(Math.min(...bagPrices))} to ${inr(Math.max(...bagPrices))} (Indian rupees, INR). They cover Back to School, return gifts, themed bags for boys and girls, craft and colouring, and birthday hampers.
 - Shop: ${nP} products (${(T.categories || []).map((c) => c.name).join("; ")}).
 - Minimum order: every order needs items (gift bags included) worth at least ${inr(T.minOrder)}, before delivery.
-- Bulk orders: 20 or more bags. Special orders: more of a bag than the shop shows in stock, but fewer than 20 bags. For either, WhatsApp ${T.phone}. The shop confirms quantity, bag price, any similar swaps (same type and value) and the delivery date before payment. For bulk orders, packaging and delivery charges are confirmed on WhatsApp once the package is ready and paid through a second link. See https://www.tadaboo.com/policies#bulk
+- Bulk orders: 20 or more bags. Special orders: more of a bag than the shop shows in stock, but fewer than 20 bags. For either, WhatsApp ${T.phone}. The shop confirms quantity, bag price, any similar swaps (same type and value) and the delivery date before payment. The website takes up to 19 bags per order. For bulk orders, the shop gives a rough packaging and delivery estimate before the bags are paid for, then confirms the exact amount once the package is ready and sends a second Razorpay link; if the final charge is more than the estimate, the buyer can cancel and the bags are refunded in full. The 2-hour cancellation window starts when the bags are paid for; the packaging and delivery payment can't be cancelled. See https://www.tadaboo.com/policies#bulk
 - Colours, characters or designs may vary with availability. The product type and value always stay the same.
 - Every order comes with a thank-you card and a TadaBoo bookmark.
 
 ## Delivery and payment
 
 - We deliver anywhere in India, in ${T.deliveryDays || "7–10 days"} from your order.
-- Orders with items worth ${inr(D.freeAbove)} or more ship free. Smaller orders pay ${inr(D.rates.india)}, or ${inr(D.rates.remote)} to the North East (Assam, Arunachal Pradesh, Manipur, Meghalaya, Mizoram, Nagaland, Sikkim and Tripura).
+- Orders with items worth ${inr(D.freeAbove)} or more ship free. Smaller orders pay ${inr(D.rates.india)}, or ${inr(D.rates.remote)} to the North East (Assam, Arunachal Pradesh, Manipur, Meghalaya, Mizoram, Nagaland, Sikkim and Tripura). Bulk orders (20 or more bags) pay packaging and delivery separately.
 - Payment is online through Razorpay: UPI, debit or credit card, netbanking or a wallet, for the order total including delivery. Orders placed on WhatsApp get a Razorpay payment link.
 - Cancelling: any order can be cancelled for a full refund within 2 hours (a website order in “My orders” within 2 hours of ordering; a WhatsApp order, including special and bulk orders, by messaging the shop within 2 hours of paying). The full amount, including delivery, is refunded through Razorpay to the original payment method, in 5–7 working days. After 2 hours, orders can't be cancelled for a change of mind. Damaged, wrong or missing items are still covered by the returns policy (https://www.tadaboo.com/policies#returns).
+- Damaged, wrong or missing items: WhatsApp the shop within 24 hours of delivery with the order ID and an unedited unboxing video. The shop replaces the affected items or refunds them through Razorpay to the original payment method, whichever the buyer chooses; store credit (valid 6 months) is available instead on request.
 
 ## Contact
 

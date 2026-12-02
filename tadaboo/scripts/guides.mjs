@@ -66,10 +66,10 @@ export function buildGuides({ entries, T, D, P, SITE_URL, inr, esc, stockDay, VI
   </table></div>
   <p>Delivery is free when items total ${inr(free)} or more.</p>` : ""; };
   const BASE_FAQ = [
-    ["Is delivery free?", `Items worth ${inr(free)} or more ship free. Smaller orders pay ${inr(D.rates.india)}, or ${inr(D.rates.remote)} to the North East.`],
+    ["Is delivery free?", `Items worth ${inr(free)} or more ship free. Smaller orders pay ${inr(D.rates.india)}, or ${inr(D.rates.remote)} to the North East. Bulk orders (20 or more bags) pay packaging and delivery separately.`],
     ["How long does delivery take?", `${days} to anywhere in India. For a party, order two weeks ahead.`],
     ["Will it look exactly like the photo?", "Colours, characters or designs may vary with availability. The product type and value stay the same."],
-    ["Can I order in bulk, like return gifts for a whole class?", `Yes. 20 or more bags is a bulk order. Need more of a bag than the shop shows, but fewer than 20? That's a special order. For either, WhatsApp us on ${T.phone} with the bags, how many you need and your party date. Before you pay, we confirm the quantity, the price of the bags and the delivery date. If an exact item isn't available, we suggest a similar one of the same type and value. For bulk orders, packaging and delivery charges are confirmed on WhatsApp once your package is ready, and paid then.`],
+    ["Can I order in bulk, like return gifts for a whole class?", `Yes. 20 or more bags is a bulk order. Need more of a bag than the shop shows, but fewer than 20? That's a special order. For either, WhatsApp us on ${T.phone} with the bags, how many you need and your party date. Before you pay, we confirm the quantity, the price of the bags and the delivery date. If an exact item isn't available, we suggest a similar one of the same type and value. For bulk orders, we tell you roughly what packaging and delivery will cost before you pay for the bags. Once your package is ready, we confirm the exact amount and send a second payment link. If the final charge is more than the estimate, you can cancel and we refund the bags in full. The 2-hour cancellation window starts when you pay for the bags.`],
   ];
   const SAFE = "These are for school-going children. Many items have small parts, so they are not for children under 3.";
 
@@ -82,13 +82,13 @@ export function buildGuides({ entries, T, D, P, SITE_URL, inr, esc, stockDay, VI
         const b = bags.filter((e) => e.d.price <= 300).sort(byPrice), it = items.filter((e) => has(e, "return") && e.d.price <= 100).sort(byPrice).slice(0, 6);
         this.desc = `20 kids, one cake, zero spare minutes? Easy return gift ideas under ₹300: ready-made bags${b.length ? ` from ${inr(b[0].d.price)}` : ""}, build your own, and when to order.`;
         return [sumTable(b.map((e) => e.d.price), [10, 20, 30]),
-          section("Ready-made bags", "Each bag is a ready set, so no shopping trip needed. Every order comes with a thank-you card and a bookmark. Need a whole class of one bag? WhatsApp us and we'll check stock.", b),
+          section("Ready-made bags", "Each bag is a ready set, so no shopping trip needed. Every order comes with a thank-you card and a bookmark. Need a whole class of one bag? 20 or more is a bulk order: WhatsApp us.", b),
           `<p><a class="cta" href="/#bags">See all gift bags</a></p>`,
           section("Or build your own", `Pick single items and we pack them. Every order needs items worth at least ${inr(T.minOrder)} before delivery.`, it),
           `<p><a class="cta line" href="/#build">Build a custom bag</a></p>`];
       },
       tips: ["<b>Pick one theme.</b> Matching bags look like a proper gift.", "<b>Order a few extra.</b> Someone always brings a cousin.", `<b>Order two weeks ahead.</b> Delivery anywhere in India takes ${days}.`],
-      faq: [["Can I order one bag for the whole class?", `Yes. Add as many as are in stock. Need more? WhatsApp us on ${T.phone}.`]] },
+      faq: [] },
 
     { slug: "return-gifts-under-200", published: "2026-11-11", image: "puzzle-whiteboard",
       h1: "Return gifts under ₹200 that kids actually use", title: "Return gifts under ₹200",
@@ -117,8 +117,8 @@ export function buildGuides({ entries, T, D, P, SITE_URL, inr, esc, stockDay, VI
           section("In stock for 30 today", "Each of these has thirty or more in stock right now. Add one to your bag, then change the number to 30.", top),
           trio.length === 3 ? `<div class="box"><h3>An easy set of three</h3><p>${trio.map((e) => `<a href="/${e.url}">${esc(e.name)}</a>`).join(" + ")} comes to <b>${inr(each)} a child</b>, or ${inr(each * 30)} for 30.${each * 30 >= free ? " Delivery is free at that size." : ""}</p></div>` : "",
           `<h2>Want 30 ready-made bags?</h2>
-  <p>Our gift bags are packed in small batches, so the shop may show fewer than 30 of one bag. WhatsApp us the bag and the date, and we will tell you what we can do.</p>
-  <p><a class="cta" href="${wa}?text=${encodeURIComponent("Hi TadaBoo! I need return gifts for a class of 30.")}" target="_blank" rel="noopener">WhatsApp us about 30 bags</a><a class="cta line" href="/#bags">See gift bags</a></p>`];
+  <p>Our gift bags are packed in small batches, so the shop may show fewer than 30 of one bag. 30 bags is a bulk order: WhatsApp us the bag and your party date, and we confirm the quantity, price and delivery date before you pay.</p>
+  <p><a class="cta" href="${wa}?text=${encodeURIComponent("Hi TadaBoo! I need return gifts for a class of 30.")}" target="_blank" rel="noopener">Bulk order on WhatsApp</a><a class="cta line" href="/#bags">See gift bags</a></p>`];
       },
       tips: ["<b>Count the teachers too.</b> Order 32 or 33, not 30.", "<b>Check the school's rules.</b> Some classes ask for no food and no toys. Stationery is usually welcome.", `<b>Order two to three weeks ahead.</b> Delivery takes ${days}. For bulk orders, we confirm the delivery date on WhatsApp.`],
       faq: [] },

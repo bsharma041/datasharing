@@ -46,7 +46,7 @@ export function buildCollections({ entries, T, D, P, SITE_URL, inr, esc, VISIT =
   const cards = (list) => `<div class="cards">\n    ${list.map(card).join("\n    ")}\n  </div>`;
   const FAQ = [
     ["Do you deliver across India?", `Yes, anywhere in India, in ${days} from your order.`],
-    ["Is delivery free?", `Items worth ${inr(free)} or more ship free. Smaller orders pay ${inr(D.rates.india)}, or ${inr(D.rates.remote)} to the North East.`],
+    ["Is delivery free?", `Items worth ${inr(free)} or more ship free. Smaller orders pay ${inr(D.rates.india)}, or ${inr(D.rates.remote)} to the North East. Bulk orders (20 or more bags) pay packaging and delivery separately.`],
     ["How do I order and pay?", `Add things to your bag on the website and pay online by UPI, card, netbanking or wallet, or send the same order on WhatsApp to ${T.phone} and we send you a payment link.`],
     ["Will it look exactly like the photo?", "Colours, characters or designs may vary with availability. The product type and value stay the same."],
   ];
@@ -147,7 +147,7 @@ ${foot}`;
     const title = "Return Gift Bags & Birthday Hampers for Kids", h1 = "Return gift bags and birthday hampers for kids";
     const desc = `Ready-packed return gift bags and birthday hampers for kids, filled with stationery and craft kits. ${all.length} gift bags${f !== null ? ` from ${inr(f)}` : ""}, delivered anywhere in India.`;
     const faq = [
-      ["Can I order in bulk, like return gifts for a whole class?", `Yes. 20 or more bags is a bulk order. Need more of a bag than the shop shows, but fewer than 20? That's a special order. For either, WhatsApp us on ${T.phone} with the bags, how many you need and your party date. Before you pay, we confirm the quantity, the price of the bags and the delivery date. If an exact item isn't available, we suggest a similar one of the same type and value. For bulk orders, packaging and delivery charges are confirmed on WhatsApp once your package is ready, and paid then.`],
+      ["Can I order in bulk, like return gifts for a whole class?", `Yes. 20 or more bags is a bulk order. Need more of a bag than the shop shows, but fewer than 20? That's a special order. For either, WhatsApp us on ${T.phone} with the bags, how many you need and your party date. Before you pay, we confirm the quantity, the price of the bags and the delivery date. If an exact item isn't available, we suggest a similar one of the same type and value. For bulk orders, we tell you roughly what packaging and delivery will cost before you pay for the bags. Once your package is ready, we confirm the exact amount and send a second payment link. If the final charge is more than the estimate, you can cancel and we refund the bags in full. The 2-hour cancellation window starts when you pay for the bags.`],
       ["Can I choose what goes in the bag?", `Yes. Build your own: pick single items and we pack them together. Every order needs items worth at least ${inr(T.minOrder)} before delivery, gift bags included.`],
       ["What comes with every order?", "A thank-you card and a TadaBoo bookmark."], ...FAQ];
     out[url + "index.html"] = `${head(title, desc, url, ld(url, h1, [["Gift bags"]], all, faq))}

@@ -51,6 +51,9 @@
 const ALLOWED_ORIGINS = ['https://www.tadaboo.com', 'https://tadaboo.com', 'https://tadaboo-shop.pages.dev'];
 const REQUIRED = ['order_id', 'name', 'phone', 'address', 'pincode', 'items', 'total', 'order_code'];
 const MAX_FIELD = 4000, MAX_BODY = 20000, PER_IP_PER_HOUR = 10;
+// Bulk orders (20 or more gift bags) go through WhatsApp: packaging and delivery are quoted and paid separately.
+const BULK_BAGS = 20;
+const bagCount = (code) => (String(code || '').split('|')[2] || '').split(',').reduce((s, l) => { const p = l.split(':'); return s + (p[0] === 'b' ? Number(p[2]) || 0 : 0); }, 0);
 const STATUSES = ['new', 'won', 'rejected'];
 // One KV write per visit (Cloudflare's free plan allows 1,000 writes a day in all).
 const VIEW_TTL = 400 * 86400;
@@ -85,7 +88,7 @@ async function hmac(secret, msg) {
 const sha256 = async (s) => hex(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(s)));
 const payReady = (env) => !!(env.RAZORPAY_KEY_ID && env.RAZORPAY_KEY_SECRET);
 const ORDER_ID = /^TB-\d{6}-[A-Z0-9]{4}$/;
-const PAY_SINCE = Date.parse('2026-11-21T08:57:55Z'), PAY_HOURS = 48;
+const PAY_SINCE = Date.parse('2026-11-21T08:57:55Z'), PAY_HOURS = 24;   // same as the shop page (policies: pay within 24 hours)
 // Delivery charge by PIN code (catalog.js delivery: remote prefixes pay 149, the rest 99; free from FREE_ABOVE in items).
 const REMOTE_PIN = ['78', '79', '737'], FEE = { india: 99, remote: 149 }, FREE_ABOVE = 999;
 const feeFor = (pin) => (REMOTE_PIN.some((p) => String(pin || '').trim().startsWith(p)) ? FEE.remote : FEE.india);
@@ -454,6 +457,7 @@ async function placeOrder(req, env, origin, ctx) {
   if (missing.length) return json({ success: false, error: 'Missing fields', fields: missing }, 422, h);
   const id = fields.order_id.trim();
   if (!/^TB-\d{6}-[A-Z0-9]{4}$/.test(id) || !fields.order_code.startsWith(`TB1|${id}|`)) return json({ success: false, error: 'Bad order code' }, 422, h);
+  if (bagCount(fields.order_code) >= BULK_BAGS) return json({ success: false, error: '20 or more bags is a bulk order. Please WhatsApp us.', bulk: true }, 422, h);
 
   const ip = req.headers.get('cf-connecting-ip') || 'unknown';
   const rlKey = `rl:${ip}:${new Date().toISOString().slice(0, 13)}`;
