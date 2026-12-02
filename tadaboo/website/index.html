@@ -41,7 +41,7 @@
 {"@type":"Question","name":"How do I pay?","acceptedAnswer":{"@type":"Answer","text":"Online, through Razorpay's secure checkout: UPI, debit or credit card, netbanking or a wallet, for your order total including delivery. For orders sent on WhatsApp, we send you a Razorpay payment link."}},
 {"@type":"Question","name":"Can I return or replace something?","acceptedAnswer":{"@type":"Answer","text":"We don't accept returns or exchanges. If an item arrives damaged, or is wrong or missing, WhatsApp us on 97306 24700 within 24 hours of delivery with your order ID and an unedited unboxing video that starts from the sealed parcel. We replace only the affected items, not the whole bag or box. By default you get store credit for them, valid for 6 months. You can choose a replacement item instead, or a refund to your original payment method if you prefer. Approved refunds reach you within 5–7 working days."}},
 {"@type":"Question","name":"Can I cancel my order?","acceptedAnswer":{"@type":"Answer","text":"Yes. For an order placed on this website, open “My orders” on the same phone and browser and tap “Cancel order” within 2 hours of ordering, as long as we haven't confirmed it yet. If you've paid, the full amount, including delivery, is refunded automatically to the way you paid and reaches you in 5–7 working days. After that, or for an order sent on WhatsApp, WhatsApp us on 97306 24700 with your order ID any time before we dispatch it, and we refund you the same way. Once dispatched, an order can't be cancelled."}},
-{"@type":"Question","name":"Can I order many return gifts for a party?","acceptedAnswer":{"@type":"Answer","text":"Yes. Add the return-gift bag you like, set the quantity, and send it to us. We'll confirm stock for larger orders."}}]}
+{"@type":"Question","name":"Can I order in bulk, like return gifts for a whole class?","acceptedAnswer":{"@type":"Answer","text":"Yes. For 10 or more of a bag, or more than the shop shows in stock, WhatsApp us on 97306 24700 with the bag, how many you need and your party date. We check with our suppliers and confirm what we can pack before you pay. If an exact item isn't available, we suggest a similar one of the same type and value. Extra stock takes 4–5 days to reach us, then the usual 7–10 day delivery, so message us 2–3 weeks before the party."}}]}
 </script>
 <!-- PRERENDER:jsonld --><script type="application/ld+json">
 {
@@ -1430,7 +1430,7 @@ footer .myo{background:none;border:0;cursor:pointer;font:inherit;font-weight:600
         <details><summary>How do I pay?</summary><p>Online, through Razorpay's secure checkout: UPI, debit or credit card, netbanking or a wallet, for your order total including delivery. For orders sent on WhatsApp, we send you a Razorpay payment link.</p></details>
         <details><summary>Can I return or replace something?</summary><p>We don't accept returns or exchanges. If an item arrives damaged, or is wrong or missing, WhatsApp us on 97306 24700 within 24 hours of delivery with your order ID and an unedited unboxing video that starts from the sealed parcel. We replace only the affected items, not the whole bag or box. By default you get store credit for them, valid for 6 months. You can choose a replacement item instead, or a refund to your original payment method if you prefer. Approved refunds reach you within 5–7 working days.</p></details>
         <details><summary>Can I cancel my order?</summary><p>Yes. For an order placed on this website, open “My orders” on the same phone and browser and tap “Cancel order” within 2 hours of ordering, as long as we haven't confirmed it yet. If you've paid, the full amount, including delivery, is refunded automatically to the way you paid and reaches you in 5–7 working days. After that, or for an order sent on WhatsApp, WhatsApp us on 97306 24700 with your order ID any time before we dispatch it, and we refund you the same way. Once dispatched, an order can't be cancelled.</p></details>
-        <details><summary>Can I order many return gifts for a party?</summary><p>Yes. Add the return-gift bag you like, set the quantity, and send it to us. We'll confirm stock for larger orders.</p></details>
+        <details><summary>Can I order in bulk, like return gifts for a whole class?</summary><p>Yes. For 10 or more of a bag, or more than the shop shows in stock, <a href="https://wa.me/919730624700?text=Hi%20TadaBoo!%20I%27d%20like%20a%20bulk%20order%3A%20" target="_blank" rel="noopener">WhatsApp us on 97306 24700</a> with the bag, how many you need and your party date. We check with our suppliers and confirm what we can pack before you pay. If an exact item isn&#39;t available, we suggest a similar one of the same type and value. Extra stock takes 4–5 days to reach us, then the usual 7–10 day delivery, so message us 2–3 weeks before the party.</p></details>
       </div>
       <aside class="askus" aria-labelledby="askTitle">
         <h3 id="askTitle">Still wondering?</h3>
@@ -1917,18 +1917,21 @@ footer .myo{background:none;border:0;cursor:pointer;font:inherit;font-weight:600
       ${qty(k) ? `<span class="small">${qty(k)} already in your bag</span>` : ""}${bulkRow(b)}`;
   }
   // Party orders: quick quantities for return-gift bags, and a WhatsApp ask when stock runs out.
-  const needMore = (b, have) => `<span class="more">Need more than ${have}? <a target="_blank" rel="noopener" href="https://wa.me/${T.whatsapp}?text=${encodeURIComponent(`Hi TadaBoo! I need __ × ${b.name} for a party on __. Can you arrange more than ${have}?`)}">Ask us on WhatsApp</a></span>`;
+  const bulkHref = (b) => `https://wa.me/${T.whatsapp}?text=${encodeURIComponent(`Hi TadaBoo! I'd like a bulk order: __ × ${b.name}, needed by __.`)}`;
+  const needMore = (b, have) => `<span class="more">Need more than ${have}? <a target="_blank" rel="noopener" href="${bulkHref(b)}">WhatsApp us for a bulk order</a></span>`;
+  // Shown on every bag: bulk buyers can't see past the stock cap, so tell them up front.
+  const bulkAsk = (b) => `<span class="more">Need 10 or more? <a target="_blank" rel="noopener" href="${bulkHref(b)}">WhatsApp us for a bulk order</a></span>`;
   function bulkRow(b) {
     const k = "b:" + b.id, room = avail(k) - qty(k);
     if (room <= 0) return "";
     // Quick quantities only up to what is in stock; below 5, one clear WhatsApp ask instead.
     const opts = [5, 10, 15, 20].filter((n) => n <= room);
-    if (b.occasion === "return" && !opts.length) return `<a class="btn line sm" target="_blank" rel="noopener" href="https://wa.me/${T.whatsapp}?text=${encodeURIComponent(`Hi TadaBoo! I need __ × ${b.name} for a party on __. Can you arrange them?`)}">${room} ready now · Need 10–20 for a party? WhatsApp us</a>`;
+    if (b.occasion === "return" && !opts.length) return `<a class="btn line sm" target="_blank" rel="noopener" href="https://wa.me/${T.whatsapp}?text=${encodeURIComponent(`Hi TadaBoo! I'd like a bulk order: __ × ${b.name}, needed by __.`)}">${room} ready now · Need 10–20 for a party? WhatsApp us</a>`;
     const chips = b.occasion === "return" && room > 1 ? `<div class="qchips bulk" role="group" aria-label="Quick quantity"><span class="small">Party quantity:</span>${opts.map((n) => `<button class="pill" type="button" data-setq="${n}" aria-pressed="${detailQty === n}">${n}</button>`).join("")}</div>` : "";
     // Party maths in one line: how many, what it costs, and whether delivery is free.
     const items = b.price * detailQty, free = Number.isFinite(D.freeAbove) && items >= D.freeAbove;
     const sum = b.occasion === "return" && detailQty > 1 ? `<span class="partysum num">${detailQty} bags · ${inr(items)} · ${free ? "free delivery" : `${inr(D.freeAbove - items)} more for free delivery`}</span>` : "";
-    return chips + sum + (Number.isFinite(room) && detailQty >= room ? needMore(b, avail(k)) : "");
+    return chips + sum + (Number.isFinite(room) && detailQty >= room ? needMore(b, avail(k)) : bulkAsk(b));
   }
   function orderText() {
     const t = totals();
