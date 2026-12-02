@@ -47,10 +47,17 @@ const { paysOf, payMirror, mainKind, refundOwed } = new Function(`${helpers}\n${
 
 // ---- Inputs
 const listOf = (x) => { if (Array.isArray(x)) return x; for (const k of ['data', 'result', 'leads']) if (x && x[k] != null) { const r = listOf(x[k]); if (r) return r; } return null; };
-const leads = listOf(JSON.parse(fs.readFileSync(leadsFile, 'utf8'))) || [];   // accept the full tool result or just the list
+// One odd entry must never stop the run: keep only objects, and give list fields their expected shape.
+const readLeads = (file) => (listOf(JSON.parse(fs.readFileSync(file, 'utf8'))) || []).filter((x) => x && typeof x === 'object' && !Array.isArray(x))
+  .map((x) => ({ ...x, extra_payments: Array.isArray(x.extra_payments) ? x.extra_payments.filter((e) => e && typeof e === 'object') : [] }));
+const fieldsOf = (lead) => { let f = lead.fields ?? lead.data ?? lead.payload ?? lead; if (typeof f === 'string') { try { f = JSON.parse(f); } catch { f = {}; } } return f && typeof f === 'object' ? f : {}; };
+const leads = readLeads(leadsFile);   // accept the full tool result or just the list
+// versions.json (optional, in <orders_dump_dir>): { "<order id>": <version>, ... } as the ArtifactData list result showed them.
+// ArtifactData's out_dir files hold only the document, so without it no existing order can be updated (if_version).
 const dumpFiles = fs.existsSync(ordersDir)
-  ? fs.readdirSync(ordersDir, { recursive: true }).filter((f) => String(f).endsWith('.json')).map((f) => String(f))
+  ? fs.readdirSync(ordersDir, { recursive: true }).filter((f) => String(f).endsWith('.json') && path.basename(String(f)) !== 'versions.json').map((f) => String(f))
   : [];
+const versions = (() => { try { return JSON.parse(fs.readFileSync(path.join(ordersDir, 'versions.json'), 'utf8')) || {}; } catch { return {}; } })();
 const existing = new Set(dumpFiles.map((f) => path.basename(f, '.json')));
 // One Stockroom order from the dump: its fields and version (the dump may wrap the document).
 const stockroomOrder = (id) => {
@@ -59,7 +66,9 @@ const stockroomOrder = (id) => {
   try {
     const j = JSON.parse(fs.readFileSync(path.join(ordersDir, f), 'utf8'));
     const doc = j && typeof j.data === 'object' && j.data ? j.data : j && typeof j.doc === 'object' && j.doc ? j.doc : j;
-    return { doc: doc || {}, version: j?.version ?? j?._version ?? j?.meta?.version ?? null };
+    const v = j?.version ?? j?._version ?? j?.meta?.version ?? versions[id] ?? null;
+    const num = typeof v === 'number' ? v : typeof v === 'string' && /^\d+$/.test(v) ? +v : NaN;
+    return { doc: doc && typeof doc === 'object' ? doc : {}, version: Number.isInteger(num) && num > 0 ? num : null };
   } catch { return { doc: {}, version: null }; }
 };
 
@@ -102,7 +111,8 @@ function recordPayment(lead, id) {
   const upd = (data) => writes.push({ op: 'update', collection: 'orders', doc_id: id, if_version: sr.version, data: { ...data, updatedAt: at } });
   // Marked paid by hand before payments were recorded automatically (no Razorpay id, same amount): the same payment.
   // Only orders from before the ledger (no "pays"): a payment typed by hand later is a real second payment ("paid twice").
-  const same = Array.isArray(doc.pays) ? -1 : pays.findIndex((x) => x.kind === p.kind && !x.id && !/^pay_/.test(String(x.ref || '')) && Math.abs(n(x.amount) - p.amount) < 1);
+  // A UPI reference means it really was UPI money: then it is a second payment, reported below.
+  const same = Array.isArray(doc.pays) ? -1 : pays.findIndex((x) => x.kind === p.kind && !x.id && !String(x.ref || '').trim() && Math.abs(n(x.amount) - p.amount) < 1);
   if (same >= 0) {
     const next = pays.map((x, i) => (i === same ? { ...x, via: 'razorpay', id: p.id, ref: p.id } : x));
     upd({ pays: next, payment: payMirror(doc, next) });
@@ -120,8 +130,7 @@ function recordPayment(lead, id) {
 }
 for (const lead of leads) {
   const leadId = lead.id ?? lead.lead_id ?? null;
-  let fields = lead.fields ?? lead.data ?? lead.payload ?? lead;
-  if (typeof fields === 'string') { try { fields = JSON.parse(fields); } catch { fields = {}; } }
+  const fields = fieldsOf(lead);
   if (lead.form_name && lead.form_name !== 'tadaboo_order') continue;
   const p = parseOrder(asText(fields));
   if (p.error) { report.push({ leadId, action: 'skipped', why: p.error }); continue; }
@@ -156,10 +165,16 @@ const refundLine = (lead) => {
 };
 if (cancelledFile && fs.existsSync(cancelledFile)) {
   const recent = Date.now() - 30 * 86400e3;
-  for (const lead of listOf(JSON.parse(fs.readFileSync(cancelledFile, 'utf8'))) || []) {
+  for (const lead of readLeads(cancelledFile)) {
+    // Rejected by the owner (not the buyer) after a Razorpay payment: the money is owed back, tracked in the Stockroom.
+    if (lead?.cancel?.by !== 'buyer' && Date.parse(lead?.created_at) > recent) {
+      // Already refunded by the order inbox: nothing to record or report (it would repeat every hour).
+      const oid = String(lead?.id || ''), r = /^TB-\d{6}-[A-Z0-9]{4}$/.test(oid) && !refunded(lead) ? recordPayment(lead, oid) : null;
+      if (r) report.push({ leadId: lead.id, ...r });
+      continue;
+    }
     if (lead?.cancel?.by !== 'buyer' || !(Date.parse(lead.cancel.at) > recent)) continue;
-    let fields = lead.fields ?? lead.data ?? lead.payload ?? {};
-    if (typeof fields === 'string') { try { fields = JSON.parse(fields); } catch { fields = {}; } }
+    const fields = fieldsOf({ ...lead, fields: lead.fields ?? lead.data ?? lead.payload ?? {} });
     const p = parseOrder(asText(fields));
     if (p.error) { report.push({ leadId: lead.id, action: 'cancelled by buyer, not readable', why: p.error, refundStatus: refundLine(lead) }); continue; }
     // Ask the inbox to check again: refunds not finished, payments still being processed, or not checked yet.
@@ -187,8 +202,12 @@ if (cancelledFile && fs.existsSync(cancelledFile)) {
         stop: `the buyer cancelled at ${lead.cancel.at}. Open it in the Stockroom and press Cancel order; don't send it.` });
     } else if (sr.doc.status === 'new') {
       writes.push({ op: 'update', collection: 'orders', doc_id: p.id, if_version: sr.version,
-        data: { status: 'cancelled', cancelReason: CANCEL_NOTE, updatedAt: at, history: [...(Array.isArray(sr.doc.history) ? sr.doc.history : []), hist] } });
-      report.push({ leadId: lead.id, orderId: p.id, action: 'cancelled by buyer', customer: p.customer.name, refundStatus });
+        data: { status: 'cancelled', cancelReason: CANCEL_NOTE, updatedAt: at, history: [...(Array.isArray(sr.doc.history) ? sr.doc.history : []), hist],
+          // The order inbox refunds only Razorpay payments; UPI or cash the owner recorded is owed back by hand.
+          ...((v) => (v > 0 ? { refundDue: n(sr.doc.refundDue) + v } : {}))(paysOf(sr.doc).filter((x) => x.via !== 'razorpay').reduce((a, x) => a + n(x.amount), 0)) } });
+      const byHand = paysOf(sr.doc).filter((x) => x.via !== 'razorpay').reduce((a, x) => a + n(x.amount), 0);
+      report.push({ leadId: lead.id, orderId: p.id, action: 'cancelled by buyer', customer: p.customer.name,
+        refundStatus: byHand > 0 ? `${refundStatus}; ₹${byHand} paid by UPI or cash must be refunded by hand, then press Mark refunded in the Stockroom` : refundStatus });
     } else if (sr.doc.status !== 'cancelled') {
       // Mark it, so cancelling it in the Stockroom doesn't ask for a refund the order inbox already made.
       if (sr.version != null && !sr.doc.cancelledByBuyer) writes.push({ op: 'update', collection: 'orders', doc_id: p.id, if_version: sr.version, data: { cancelledByBuyer: { at: lead.cancel.at }, updatedAt: at } });
@@ -202,9 +221,10 @@ if (cancelledFile && fs.existsSync(cancelledFile)) {
 // ---- Payments that landed after the owner confirmed (inbox status "won")
 if (wonFile && fs.existsSync(wonFile)) {
   const since = Date.now() - 30 * 864e5;
-  for (const lead of listOf(JSON.parse(fs.readFileSync(wonFile, 'utf8'))) || []) {
-    const id = String(lead?.id || lead?.fields?.order_id || '');
-    if (!/^TB-\d{6}-[A-Z0-9]{4}$/.test(id) || !(Date.parse(lead.created_at) > since) || writes.some((w) => w.doc_id === id)) continue;
+  for (const lead of readLeads(wonFile)) {
+    const id = String(lead.id || fieldsOf(lead).order_id || '');
+    if (!/^TB-\d{6}-[A-Z0-9]{4}$/.test(id) || Date.parse(lead.created_at) <= since || writes.some((w) => w.doc_id === id)
+      || report.some((r) => r.orderId === id && r.action === 'already in Stockroom')) continue; // no date: checked anyway; in both lists: done once
     const r = recordPayment(lead, id); if (r) report.push({ leadId: lead.id, ...r });
     if (Array.isArray(lead.extra_payments) && lead.extra_payments.length && extrasOwed(lead)) report.push({ leadId: lead.id, orderId: id, action: 'paid twice', refund: lead.extra_payments.map((x) => `paid twice: refund ₹${x.amount} (${x.id})`).join('; ') });
   }
@@ -216,15 +236,27 @@ for (const f of dumpFiles) {
   const o = sr.doc, owed = refundOwed(o);
   if (owed > 0) report.push({ orderId: id, action: 'refund to send', customer: o.customer?.name || '', refund: `cancelled after paying: refund ₹${owed}, then press "Mark refunded" in the Stockroom` });
   const link = Date.parse(o.bulk?.linkAt || '');
-  if (o.type === 'bulk' && o.status !== 'cancelled' && Number.isFinite(link) && !paysOf(o).some((p) => p.kind === 'delivery')) {
+  if (o.type === 'bulk' && !['cancelled', 'dispatched', 'delivered'].includes(o.status) && Number.isFinite(link) && !paysOf(o).some((p) => p.kind === 'delivery')) {
+    const amt = o.bulk?.charge != null ? `₹${o.bulk.charge}` : '(charge not typed in yet)';
     const due = link + DAY, hold = due + 7 * DAY, now = Date.now(), ist = (t) => new Date(t + 5.5 * 3600e3).toISOString().slice(0, 16).replace('T', ' ');
     // push: only at a change (due within 2 hours, just went late, hold just ended), so the owner isn't pinged every hour.
-    const H = 3600e3, push = (due - now > 0 && due - now <= 2 * H) || (now - due >= 0 && now - due < H) || (now - hold >= 0 && now - hold < H);
+    const H = 3600e3, push = (due - now > 0 && due - now <= H) || (now - due >= 0 && now - due < H) || (now - hold >= 0 && now - hold < H);
     report.push({ orderId: id, action: 'bulk delivery payment', customer: o.customer?.name || '', ...(push ? { push: true } : {}),
-      bulk: now < due ? `packaging + delivery ₹${o.bulk.charge} due by ${ist(due)} IST` : now < hold ? `packaging + delivery ₹${o.bulk.charge} is late: holding until ${ist(hold)} IST, then cancel with no refund`
+      bulk: now < due ? `packaging + delivery ${amt} due by ${ist(due)} IST` : now < hold ? `packaging + delivery ${amt} is late: holding until ${ist(hold)} IST, then cancel with no refund`
         : `held 7 days and still unpaid: cancel it in the Stockroom (no refund)` });
   }
 }
+// Two updates to one order in a run would carry the same if_version, so the second would always be refused: merge them.
+for (let i = writes.length - 1; i > 0; i--) {
+  const w = writes[i], first = writes.findIndex((x) => x.op === 'update' && w.op === 'update' && x.doc_id === w.doc_id);
+  if (first < 0 || first >= i) continue;
+  // Both built from one Stockroom read: if they touch the same money field, keep the first; the other is redone next hour.
+  const clash = Object.keys(w.data).some((k) => k !== 'updatedAt' && k in writes[first].data);
+  if (!clash) writes[first].data = { ...writes[first].data, ...w.data };
+  writes.splice(i, 1);
+}
+// The same line can come from two lists (leads.json and won.json): report it once.
+{ const seen = new Set(); for (let i = 0; i < report.length; i++) { const k = JSON.stringify(report[i]); if (seen.has(k)) report.splice(i--, 1); else seen.add(k); } }
 fs.writeFileSync(outFile, JSON.stringify({ writes, report, retryRefund }, null, 2));
 const cancels = report.filter((r) => String(r.action).startsWith('cancelled by buyer')).length;
 console.log(`${leads.length} lead(s): ${writes.length} Stockroom write(s), ${cancels} buyer cancellation(s), ${report.length - cancels} other report line(s)`);
