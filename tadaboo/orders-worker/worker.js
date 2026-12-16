@@ -21,7 +21,7 @@
 //   GET  /game/stats            owner only → { issued: { 1, 2, 3 }, reserved, used }
 //   /order with fields.coupon (the "Santa code: SANTA-XXXX −₹N" line) checks the code against the phone, the window,
 //   the minimum (stock.json prices) and the delivery address, then reserves it for the order; /orders/<id>/status
-//   won → the code is used, rejected → issued again. Secret GAME_SECRET; without it /game answers 503 and /order
+//   won → the code is used, rejected (or a buyer cancel on /order/cancel) → issued again. Secret GAME_SECRET; without it /game answers 503 and /order
 //   refuses a coupon (orders without one work as before).
 //
 // Razorpay: var RAZORPAY_KEY_ID (wrangler.toml, public), secrets RAZORPAY_KEY_SECRET and RAZORPAY_WEBHOOK_SECRET.
@@ -60,6 +60,7 @@
 // is kept as KV copy:<id> ("ok" or "failed: …", shown as `copy` in /orders) and the hourly task still imports from this inbox.
 
 import { gameRoute, couponForOrder, reserveCoupon, couponOnStatus } from './game.js';
+import { shopPrices } from './prices.js';
 
 const ALLOWED_ORIGINS = ['https://www.tadaboo.com', 'https://tadaboo.com', 'https://tadaboo-shop.pages.dev'];
 const REQUIRED = ['order_id', 'name', 'phone', 'address', 'pincode', 'items', 'total', 'order_code'];
@@ -127,15 +128,10 @@ function totalCheck(f, off = 0) {
   return '';
 }
 
-// The lowest price each item can legitimately have right now, worked out from the live site's files the same
-// way index.html does (applyStock + applyDiscounts): Stockroom price (stock.json prices/bagPrices) unless the
-// catalogue price is fixed (website/prices.json, made by prerender.mjs), then a Stockroom sale price, then any
-// occasion offer. Offers count from a day before `from` to a day after `to`, for buyers on either side of
-// midnight. A floor, not an exact match: tampering only ever lowers a price, and a sale starting or ending
-// mid-checkout must not block an honest buyer. If index.html's pricing rules change, change this too.
+// The lowest price each item can legitimately have right now (prices.js shopPrices: the same rules as index.html).
+// A floor, not an exact match: tampering only ever lowers a price, and a sale starting or ending
+// mid-checkout must not block an honest buyer.
 const SITE = 'https://www.tadaboo.com';
-const DAY = /^\d{4}-\d{2}-\d{2}$/;
-const shiftDay = (d, n) => new Date(Date.parse(d + 'T00:00:00Z') + n * 86400e3).toISOString().slice(0, 10);
 const isObj = (x) => !!x && typeof x === 'object' && !Array.isArray(x);
 async function siteJson(f) {
   const r = await fetch(`${SITE}/${f}`, { cf: { cacheTtl: 0 }, signal: AbortSignal.timeout(8000) });
@@ -164,22 +160,7 @@ async function priceCheck(f, env) {
   catch (e) { return { skipped: String(e?.message || e).slice(0, 80) }; }      // site unreachable: don't block the order
   try {
     const today = istDate();
-    const floorsFrom = (st) => {
-      const pr = isObj(st.prices) ? st.prices : {}, bp = isObj(st.bagPrices) ? st.bagPrices : {}, sale = isObj(st.sale) ? st.sale : {};
-      const offers = (Array.isArray(st.offers) ? st.offers : []).filter((o) => isObj(o) && o.pct > 0 && o.pct < 90
-        && DAY.test(String(o.from)) && DAY.test(String(o.to)) && shiftDay(o.from, -1) <= today && today <= shiftDay(o.to, 1));
-      const floorOf = (base, saleV, isBag) => {
-        let low = base;
-        if (Number.isFinite(saleV) && saleV > 0 && saleV < low) low = saleV;
-        for (const o of offers) if (o.scope === 'all' || o.scope === (isBag ? 'bags' : 'items')) low = Math.min(low, Math.round(base * (1 - o.pct / 100)));
-        return low;
-      };
-      return (kind, id) => {
-        if (kind === 'b') { const c = cat.bags?.[id]; return Number.isFinite(c) ? floorOf(Number.isFinite(bp[id]) && bp[id] > 0 ? bp[id] : c, sale[id], true) : NaN; }
-        const c = cat.items?.[id]; if (!c || !Number.isFinite(c.price)) return NaN;
-        return floorOf(!c.fixed && Number.isFinite(pr[id]) && pr[id] > 0 ? pr[id] : c.price, c.fixed ? NaN : sale[id], false);
-      };
-    };
+    const floorsFrom = (st) => { const price = shopPrices(cat, st, today); return (kind, id) => price(kind, id)?.floor ?? NaN; };
     const versions = (env ? await stockVersions(env, stock) : [stock]).map(floorsFrom);
     const lines = (String(f.order_code || '').split('|')[2] || '').split(',');
     const bad = [];
@@ -445,6 +426,7 @@ async function cancelOrder(req, env, origin) {
   await env.ORDERS.put(`cancel:${id}`, JSON.stringify({ by: 'buyer', at }), KEEP);
   o.status = 'rejected'; o.updated_at = at; o.cancel = { by: 'buyer', at };
   await saveOrder(env, o);
+  try { await couponOnStatus(env, o, 'rejected'); } catch { /* the owner can still free it: /game/coupons/<CODE>/release */ }
   return json(cancelView(await refundAll(env, id)), 200, h);
 }
 

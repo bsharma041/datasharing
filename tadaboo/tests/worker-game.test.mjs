@@ -33,12 +33,14 @@ function makeKV() {
 
 const STOCK = {
   asOf: '2026-12-22T02:31Z',
-  prices: { s1: 300, s2: 500, sjyw6kcu5knaynk3mtxv: 200 },
+  // fx: catalogue price fixed at 109 in prices.json (the Stockroom's 15 is not what the site charges).
+  // sd: list 500 on a Stockroom sale at 300 (the sale beats the 10% offer, which doesn't stack).
+  prices: { s1: 300, s2: 500, sjyw6kcu5knaynk3mtxv: 200, fx: 15, sd: 500 },
   bagPrices: { 'bag-a': 400 },
-  sale: {},
+  sale: { sd: 300 },
   offers: [{ name: 'Christmas 10%', pct: 10, from: '2026-12-20', to: '2026-12-31', scope: 'all' }],
 };
-const PRICES = { items: { s1: { price: 300 }, s2: { price: 500 }, sjyw6kcu5knaynk3mtxv: { price: 200 } }, bags: { 'bag-a': 400 } };
+const PRICES = { items: { s1: { price: 300 }, s2: { price: 500 }, sjyw6kcu5knaynk3mtxv: { price: 200 }, fx: { price: 109, fixed: true }, sd: { price: 500 } }, bags: { 'bag-a': 400 } };
 let fetchCalls = 0, siteDown = false;
 globalThis.fetch = async (url) => {
   fetchCalls++;
@@ -94,7 +96,7 @@ function orderFields({ id, lines = 'i:s1:1:1:270,b:bag-a:1:1:360', items = 630, 
   if (code) f.coupon = R.couponLine(code, amount);
   return f;
 }
-const placeOrder = (e, fields, opts) => call(e, 'POST', '/order', { fields }, opts);
+const placeOrder = (e, fields, opts, extra = {}) => call(e, 'POST', '/order', { fields, ...extra }, opts);
 const couponRec = async (e, code) => e.ORDERS.get(`coupon:${code}`, 'json');
 
 // ---- tests ----
@@ -122,7 +124,7 @@ test('happy path: status → start → clear → claim → check → order reser
   assert.equal(cl.body.level, 1);
   assert.equal(cl.body.amount, 50);
   assert.equal(cl.body.min, 499);
-  assert.equal(e.ORDERS.writes, 3, 'claim: coupon, phone map, budget');
+  assert.equal(e.ORDERS.writes, 4, 'claim: coupon, phone map, budget, used ticket');
   const code = cl.body.code;
   const rec = await couponRec(e, code);
   assert.equal(rec.status, 'issued');
@@ -542,4 +544,103 @@ test('KV failing during a coupon order → JSON error with CORS, no order stored
   assert.deepEqual([r.body.error, r.body.reason], ['coupon', 'busy']);
   assert.equal(r.headers.get('access-control-allow-origin'), ORIGIN);
   assert.equal(await e.ORDERS.get(`order:${f.order_id}`), null);
+});
+
+test('fixed catalogue prices count at what the site charges (prices.json), not the Stockroom price', async () => {
+  fresh();
+  const e = env();
+  const code = (await claim(e, 1)).body.code;
+  // fx: fixed 109, 10% off → 98 a unit; 6 × 98 = 588 ≥ 499.
+  const f = orderFields({ code, amount: 50, lines: 'i:fx:6:1:98', items: 588 });
+  const r = await placeOrder(e, f);
+  assert.equal(r.status, 200, JSON.stringify(r.body));
+  assert.equal((await e.ORDERS.get(`order:${f.order_id}`, 'json')).check, undefined);
+  // The shared floor still flags a fixed item sold below its catalogue price (no coupon).
+  const low = orderFields({ lines: 'i:fx:6:1:60', items: 360 });
+  await placeOrder(e, low);
+  assert.match((await e.ORDERS.get(`order:${low.order_id}`, 'json')).check, /price below shop price: fx at 60, lowest price 98/);
+});
+
+test('25% ceiling counts from the sale price, so a deep Stockroom sale + 10% offer + L2 code is accepted', async () => {
+  fresh();
+  const e = env();
+  const code = (await claim(e, 2)).body.code;
+  // sd 3 × 300 (sale) + s1 270 (10% off 300): items 1170, eligible 1170 ≥ 799; free delivery.
+  const f = orderFields({ code, amount: 100, lines: 'i:sd:3:1:300,i:s1:1:1:270', items: 1170 });
+  const r = await placeOrder(e, f);
+  assert.equal(r.status, 200, JSON.stringify(r.body));
+  assert.equal((await couponRec(e, code)).status, 'reserved');
+  assert.equal((await e.ORDERS.get(`order:${f.order_id}`, 'json')).check, undefined);
+});
+
+test('25% ceiling still guards against prices cut in the order code', async () => {
+  fresh();
+  const e = env();
+  const code = (await claim(e, 1)).body.code;
+  // s2 2 × 450 (honest) + s1 10 × ₹1 (edited): eligible 910 ≥ 499, but list 4000 vs paid 910.
+  const r = await placeOrder(e, orderFields({ code, amount: 50, lines: 'i:s2:2:1:450,i:s1:10:1:1', items: 910 }));
+  assert.deepEqual([r.status, r.body.reason], [422, 'ceiling']);
+  assert.equal((await couponRec(e, code)).status, 'issued');
+});
+
+test('tickets are single-use: another phone → 409 ticket-used; the same phone retrying gets its code', async () => {
+  fresh();
+  const e = env();
+  const ticket = await winTicket(e, 1);
+  const a = await call(e, 'POST', '/game/claim', { ticket, phone: PHONE });
+  assert.equal(a.status, 200);
+  const used = [...e.ORDERS.m.entries()].filter(([k]) => k.startsWith('tk:'));
+  assert.equal(used.length, 1);
+  assert.ok(used[0][1].ttl >= 7200 && used[0][1].ttl <= 7300, `tk ttl ${used[0][1].ttl}`);
+  const b = await call(e, 'POST', '/game/claim', { ticket, phone: '9123456789' });
+  assert.equal(b.status, 409);
+  assert.equal(b.body.error, 'ticket-used');
+  assert.equal(b.headers.get('access-control-allow-origin'), ORIGIN);
+  const again = await call(e, 'POST', '/game/claim', { ticket, phone: '+91 98765 43210' });
+  assert.equal(again.status, 200, 'reply lost, "Try again": same code');
+  assert.equal(again.body.code, a.body.code);
+  assert.equal(again.body.existing, true);
+  assert.equal(await e.ORDERS.get('budget:1'), '1');
+});
+
+test('buyer cancel on /order/cancel releases a reserved Santa code', async () => {
+  fresh();
+  const e = env();
+  const code = (await claim(e, 1)).body.code;
+  const key = 'ab'.repeat(32);
+  const hash = Buffer.from(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(key))).toString('hex');
+  const f = orderFields({ code, amount: 50 });
+  assert.equal((await placeOrder(e, f, undefined, { cancel_hash: hash })).status, 200);
+  const addr = (await couponRec(e, code)).addr;
+  // placeOrder stamps created_at with new Date() (real time), not the stubbed Date.now: line it up with the test clock.
+  const o = await e.ORDERS.get(`order:${f.order_id}`, 'json');
+  await e.ORDERS.put(`order:${f.order_id}`, JSON.stringify({ ...o, created_at: new Date(clock - 60e3).toISOString() }), { metadata: { status: 'new' } });
+  const r = await call(e, 'POST', '/order/cancel', { order_id: f.order_id, key, confirm: true });
+  assert.equal(r.status, 200, JSON.stringify(r.body));
+  assert.equal(r.body.cancelled, true);
+  const rec = await couponRec(e, code);
+  assert.equal(rec.status, 'issued');
+  assert.equal(rec.order, undefined);
+  assert.equal(await e.ORDERS.get(`caddr:${addr}`), null);
+  assert.equal((await call(e, 'POST', '/game/check', { code, phone: PHONE })).body.ok, true);
+});
+
+test('level must be a real level number: "__proto__", "constructor", "1", 0 → 422', async () => {
+  fresh();
+  const e = env();
+  for (const level of ['__proto__', 'constructor', 'toString', '1', 0, 1.5, null]) {
+    const r = await call(e, 'POST', '/game/start', { level });
+    assert.equal(r.status, 422, String(level));
+  }
+  assert.equal(e.ORDERS.writes, 0);
+});
+
+test('an "expired" check writes nothing', async () => {
+  fresh();
+  const e = env();
+  const code = (await claim(e, 1)).body.code;
+  clock = Date.parse('2027-01-02T10:00:00+05:30');
+  const w = e.ORDERS.writes;
+  for (let i = 0; i < 3; i++) assert.equal((await call(e, 'POST', '/game/check', { code, phone: PHONE })).body.reason, 'expired');
+  assert.equal(e.ORDERS.writes, w);
 });
