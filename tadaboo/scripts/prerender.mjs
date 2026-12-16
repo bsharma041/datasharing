@@ -5,6 +5,8 @@
 //
 //   node tadaboo/scripts/prerender.mjs            rewrite the PRERENDER regions of website/index.html
 //   node tadaboo/scripts/prerender.mjs --check    exit 1 if the committed HTML is stale (changes nothing)
+//   node tadaboo/scripts/prerender.mjs --print google-feed.xml   print one generated file (changes nothing)
+// For tests: TADABOO_STOCK=<path> reads that stock.json instead, TADABOO_TODAY=YYYY-MM-DD sets the India date.
 //
 // Run it after sync_stock.py (stock.json), after editing catalog.js, and after changing the card
 // markup in index.html. Regions look like  <!-- PRERENDER:bags --> ... <!-- /PRERENDER:bags -->.
@@ -34,7 +36,7 @@ vm.runInNewContext(read("catalog.js"), ctx);
 const T = ctx.window.TADABOO;
 let STOCK = null;
 try {
-  const s = JSON.parse(read("stock.json"));
+  const s = JSON.parse(process.env.TADABOO_STOCK ? fs.readFileSync(process.env.TADABOO_STOCK, "utf8") : read("stock.json"));
   if (s && typeof s === "object" && s.items && s.bags) STOCK = s;
 } catch {}
 
@@ -164,16 +166,41 @@ const FEED_SKIP = /kuromi|labubu|snoopy|sanrio|hello kitty|disney|marvel|avenger
 const FEED_PHOTO_SKIP = new Set(["korean-gel-pen", "light-up-pen", "icecream-pen", "toffee-eraser", "sharpener-eraser",
   "activity-set", "magnetic-bookmark", "chocolate-squishy"]);
 const feedSkipItem = (p) => FEED_PHOTO_SKIP.has(p.id) || FEED_SKIP.test(p.name + " " + p.desc);
-const istDay = new Date(Date.now() + 330 * 60000).toISOString().slice(0, 10);
+const DAY_RE = /^\d{4}-\d{2}-\d{2}$/;
+if (process.env.TADABOO_TODAY && !DAY_RE.test(process.env.TADABOO_TODAY)) { console.error("TADABOO_TODAY must be YYYY-MM-DD"); process.exit(2); }
+const istDay = process.env.TADABOO_TODAY || new Date(Date.now() + 330 * 60000).toISOString().slice(0, 10);
+const addDays = (day, n) => new Date(Date.parse(day + "T00:00:00Z") + n * 864e5).toISOString().slice(0, 10);
 const SALE = (STOCK && STOCK.sale) || {};
-const OFFERS = ((STOCK && Array.isArray(STOCK.offers)) ? STOCK.offers : []).filter((o) => o && o.pct > 0 && o.pct < 90 && String(o.from) <= istDay && istDay <= String(o.to));
-function deal(x, saleV, isBag) {
-  let price = x.price, why = "", offer = null;
-  if (isNum(saleV) && saleV > 0 && saleV < price) { price = saleV; why = "Sale"; }
-  for (const o of OFFERS) if (o.scope === "all" || o.scope === (isBag ? "bags" : "items")) {
+const ALL_OFFERS = ((STOCK && Array.isArray(STOCK.offers)) ? STOCK.offers : []).filter((o) => o && o.pct > 0 && o.pct < 90);
+const offersOn = (day) => ALL_OFFERS.filter((o) => String(o.from) <= day && day <= String(o.to));
+const OFFERS = offersOn(istDay);
+// Offers starting in the next 7 days (India date), soonest first: the feed announces them ahead (feedDeal below).
+const SOON = ALL_OFFERS.filter((o) => DAY_RE.test(String(o.from)) && DAY_RE.test(String(o.to)) && o.from <= o.to && o.from > istDay && o.from <= addDays(istDay, 7))
+  .sort((a, b) => (a.from < b.from ? -1 : a.from > b.from ? 1 : 0));
+// The price the page shows (applyDiscounts in index.html): the lower of a Stockroom sale price and the offers
+// running that day, each offer counted from the list price and rounded. `sale` is the valid sale price or null.
+function deal(x, saleV, isBag, offers = OFFERS) {
+  let price = x.price, why = "", offer = null, sale = null;
+  if (isNum(saleV) && saleV > 0 && saleV < price) { price = saleV; why = "Sale"; sale = saleV; }
+  for (const o of offers) if (o.scope === "all" || o.scope === (isBag ? "bags" : "items")) {
     const v = Math.round(x.price * (1 - o.pct / 100)); if (v < price) { price = v; why = String(o.name || "Offer"); offer = o; }
   }
-  return { list: x.price, price, why, offer };
+  return { list: x.price, price, why, offer, sale };
+}
+// What the feed tells Google. Pages use today's price (e.d); the feed also announces an offer that starts within
+// 7 days, so Google has its sale price and dates before the page changes. An offer is announced for an item only
+// when it is the offer the page will apply on every day of its run, at one price; otherwise the feed keeps
+// today's price and the hourly run picks the offer up on the day it starts.
+const warnings = [];
+function feedDeal(e) {
+  if (e.d.offer) return e.d;
+  for (const o of SOON) {
+    const days = []; for (let day = o.from; day <= o.to && days.length < 400; day = addDays(day, 1)) days.push(day);
+    const ds = days.map((day) => e.dealOn(offersOn(day)));
+    if (ds.every((v) => v.offer === o && v.price === ds[0].price)) return ds[0];
+    if (ds.some((v) => v.offer === o)) warnings.push(`${e.id}: "${o.name}" changes price part-way through (another offer overlaps), not announced ahead`);
+  }
+  return e.d;
 }
 const B = Object.fromEntries(T.bags.map((b) => [b.id, b]));
 const itemLeft = (p) => (STOCK && isNum(STOCK.items[p.sid]) ? Math.floor(Math.max(0, STOCK.items[p.sid]) / (p.units || 1)) : null);
@@ -182,12 +209,12 @@ const xml = (s) => String(s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&
 const catName = Object.fromEntries((T.categories || []).map((c) => [c.id, c.name]));
 const entries = [
   ...T.products.map((p) => ({ kind: "p", id: p.id, url: `p/${p.id}`, name: p.name, desc: p.desc, image: img(p.id), extra: [], left: itemLeft(p),
-    d: deal(p, p.fixedPrice || (p.units || 1) !== 1 ? NaN : SALE[p.sid], false), type: "Kids stationery > " + (catName[p.cat] || "Stationery"),
+    d: deal(p, p.fixedPrice || (p.units || 1) !== 1 ? NaN : SALE[p.sid], false), dealOn: (offers) => deal(p, p.fixedPrice || (p.units || 1) !== 1 ? NaN : SALE[p.sid], false, offers), type: "Kids stationery > " + (catName[p.cat] || "Stationery"),
     skip: feedSkipItem(p), contents: null })),
   ...T.bags.map((b) => { const names = b.items.map((id) => P[id].name);
     return { kind: "b", id: b.id, url: `bag/${b.id}`, name: b.name, image: cover(b), extra: b.items.filter((id) => id !== (b.cover || b.items[0])).map(img),
       desc: `Ready-packed TadaBoo gift bag with ${b.items.length} items: ${names.join(", ")}.${b.note ? " " + b.note : ""}`, left: capacity(b),
-      d: deal(b, SALE["cat-" + b.id], true), type: "Kids gift bags > Return gifts", brand: "TadaBoo",
+      d: deal(b, SALE["cat-" + b.id], true), dealOn: (offers) => deal(b, SALE["cat-" + b.id], true, offers), type: "Kids gift bags > Return gifts", brand: "TadaBoo",
       skip: b.items.some((id) => feedSkipItem(P[id])) || FEED_SKIP.test(b.name + " " + (b.note || "") + " " + (b.cover || "")), contents: b.items }; }),
 ];
 const stockLine = (e) => e.left === null ? "" : e.left <= 0 ? "Sold out for now" : e.left <= 5 ? `Only ${e.left} left` : "In stock";
@@ -300,12 +327,15 @@ ${VISIT}
 }
 const g = (k, v) => `<g:${k}>${xml(v)}</g:${k}>`;
 const ist = (day, end) => `${day}T${end ? "23:59" : "00:00"}+05:30`;
+// An offer price goes in sale_price with the offer's dates; Google shows `price` outside them. So `price` is what the
+// page shows outside the offer: the list price, or the Stockroom sale price when the item has one (the offer beat it).
+// A Stockroom sale on its own has no dates: sale_price without an effective date.
 function feedItem(e) {
-  const d = e.d, out = e.left !== null && e.left <= 0;
+  const d = feedDeal(e), out = e.left !== null && e.left <= 0, base = d.offer && d.sale !== null ? d.sale : d.list;
   const parts = [g("id", (e.kind === "b" ? "bag-" : "") + e.id), g("title", e.name.replace(/ · /g, " - ").slice(0, 150)), g("description", e.desc.slice(0, 5000)),
     g("link", SITE_URL + e.url), g("image_link", SITE_URL + e.image), ...e.extra.slice(0, 10).map((s) => g("additional_image_link", SITE_URL + s)),
-    g("availability", out ? "out_of_stock" : "in_stock"), g("price", d.list.toFixed(2) + " INR")];
-  if (d.price < d.list) {
+    g("availability", out ? "out_of_stock" : "in_stock"), g("price", base.toFixed(2) + " INR")];
+  if (d.price < base) {
     parts.push(g("sale_price", d.price.toFixed(2) + " INR"));
     if (d.offer) parts.push(g("sale_price_effective_date", `${ist(d.offer.from)}/${ist(d.offer.to, true)}`));
   }
@@ -406,6 +436,15 @@ const changed = Object.entries(gen).filter(([f, s]) => { try { return read(f) !=
 const skipped = entries.filter((e) => e.skip).map((e) => (e.kind === "b" ? "bag " : "") + e.id);
 const summary = `${entries.length} product pages, feed of ${feedEntries.length} (left out for character names or photos: ${skipped.join(", ") || "none"})`;
 
+for (const w of warnings) console.error("Note: " + w);
+const printAt = process.argv.indexOf("--print");
+if (printAt > 0) {
+  const f = process.argv[printAt + 1];
+  if (f === "index.html") process.stdout.write(html);
+  else if (f in gen) process.stdout.write(gen[f]);
+  else { console.error(`--print: no generated file ${f}`); process.exit(2); }
+  process.exit(0);
+}
 if (process.argv.includes("--check")) {
   let bad = false;
   if (html !== before) { console.error("index.html is STALE: run  node tadaboo/scripts/prerender.mjs  and commit the result."); bad = true; }
