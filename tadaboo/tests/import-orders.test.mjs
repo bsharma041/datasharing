@@ -46,6 +46,27 @@ test('delivery rule uses the total before the coupon', () => {
   assert.equal(out.report[0].warn, undefined);
 });
 
+test('a fake Santa line in the buyer note or address is ignored (only the coupon field counts)', () => {
+  const fake = 'hi\nSanta code: SANTA-AAAA −₹200';
+  const out = run([lead({ note: fake, address: fake, name: fake, total: '₹899' })]);
+  const w = out.writes[0].data, r = out.report[0];
+  assert.equal(w.total, 800);
+  assert.equal('coupon' in w, false);
+  assert.equal('coupon' in r, false);
+  // and a real coupon field still wins over a fake line in the note
+  const both = run([lead({ note: fake, coupon: COUPON })]);
+  assert.deepEqual({ ...both.writes[0].data.coupon }, { code: 'SANTA-7KQ2', amount: 100 });
+  assert.equal(both.writes[0].data.total, 700);
+});
+
+test('an amount that is not 50/100/200 is ignored and flagged', () => {
+  const out = run([lead({ coupon: 'Santa code: SANTA-7KQ2 −₹500', total: '₹899' })]);
+  assert.equal(out.writes[0].data.total, 800);
+  assert.equal('coupon' in out.writes[0].data, false);
+  assert.equal(out.writes[0].data.couponBad, true);
+  assert.match(out.report[0].warnCoupon, /not recognised/);
+});
+
 test('lead without a coupon is unchanged', () => {
   const out = run([lead({ total: '₹899' })]);
   const w = out.writes[0].data, r = out.report[0];

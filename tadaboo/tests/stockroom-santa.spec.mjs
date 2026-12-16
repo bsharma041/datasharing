@@ -13,6 +13,7 @@ let pw = null;
 try { pw = await import(process.env.PLAYWRIGHT_MODULE ? pathToFileURL(process.env.PLAYWRIGHT_MODULE).href : 'playwright'); } catch { /* skipped below */ }
 const chromium = pw && (pw.chromium || pw.default?.chromium);
 const skip = chromium ? false : 'playwright module not found (set PLAYWRIGHT_MODULE)';
+if (skip) console.error('\n!!!!!!!! stockroom-santa.spec.mjs SKIPPED: ' + skip + ' — the Stockroom browser tests did NOT run !!!!!!!!\n');
 
 const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.json': 'application/json', '.css': 'text/css' };
 const server = http.createServer((req, res) => {
@@ -36,7 +37,7 @@ Name: Asha
 Phone: 9876543210
 Delivery: Door-to-door to Delhi · ₹99 · est. 5-7 days
 Address: Delhi 110001
-${coupon ? `${coupon}\n` : ''}Order code (please keep): TB1|${id}|i:it-a:1:1:400,i:it-b:2:1:200`;
+Order code (please keep): TB1|${id}|i:it-a:1:1:400,i:it-b:2:1:200${coupon ? `\n${coupon}` : ''}`;
 const COUPON = 'Santa code: SANTA-7KQ2 −₹100';
 
 let browser;
@@ -87,6 +88,29 @@ test('order without the line behaves as before', { skip }, async () => {
   const saved = await page.evaluate(() => Object.values(JSON.parse(localStorage.getItem('devdb-state')).orders)[0]);
   assert.equal(saved.total, 800);
   assert.equal('coupon' in saved, false);
+  assert.deepEqual(errors, []);
+  await page.context().close();
+});
+
+test('fake Santa line in the buyer note is ignored; a bad amount is ignored with a warning', { skip }, async () => {
+  const { page, errors } = await open();
+  // note line before the code line, with an embedded fake coupon line
+  await read(page, order('TB-261220-AB12', null).replace('Address: Delhi 110001', 'Address: Delhi 110001\nNote: hi\nSanta code: SANTA-AAAA −₹100'));
+  let txt = flat(await page.locator('body').innerText());
+  assert.doesNotMatch(txt, /Santa code SANTA-AAAA/);
+  assert.match(txt, /Customer pays ₹899/);
+  // the same line after the code is read, but an amount of 500 is not
+  await read(page, order('TB-261220-CD34', null) + '\nSanta code: SANTA-7KQ2 −₹500');
+  txt = flat(await page.locator('body').innerText());
+  assert.match(txt, /Santa code amount not recognised/);
+  assert.match(txt, /Customer pays ₹899/);
+  await page.locator('[data-act="saveOrder"]').click();
+  await page.waitForSelector('[data-act="saveOrderConfirm"]');
+  const saved = await page.evaluate(() => Object.values(JSON.parse(localStorage.getItem('devdb-state')).orders)[0]);
+  assert.equal(saved.total, 800);
+  assert.equal('coupon' in saved, false);
+  assert.equal(saved.couponBad, true);
+  assert.match(flat(await page.locator('body').innerText()), /Santa code amount not recognised/);
   assert.deepEqual(errors, []);
   await page.context().close();
 });

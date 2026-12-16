@@ -132,7 +132,7 @@ for (const lead of leads) {
   const leadId = lead.id ?? lead.lead_id ?? null;
   const fields = fieldsOf(lead);
   if (lead.form_name && lead.form_name !== 'tadaboo_order') continue;
-  const p = parseOrder(asText(fields));
+  const p = parseOrder(asText(fields), { coupon: fields.coupon });
   if (p.error) { report.push({ leadId, action: 'skipped', why: p.error }); continue; }
   if (existing.has(p.id)) { const r = recordPayment(lead, p.id); report.push({ leadId, orderId: p.id, action: 'already in Stockroom', ...online(lead), ...(r ? { payment: r.action, ...(r.why ? { paymentNote: r.why } : {}), ...(r.refund ? { refund: r.refund } : {}) } : {}) }); continue; }
   if (writes.some((w) => w.doc_id === p.id)) { report.push({ leadId, orderId: p.id, action: 'duplicate lead, skipped' }); continue; }
@@ -143,13 +143,13 @@ for (const lead of leads) {
   const at = new Date().toISOString();
   // Same body as saveOrder in app.js, plus where it came from.
   const pay = refunded(lead) ? null : rzpPay(lead, 'order');
-  const body = { code: p.code, lines: p.lines, customer: p.customer, raw: p.raw, total, shippingCharged: ship, ...(p.coupon ? { coupon: p.coupon } : {}),
+  const body = { code: p.code, lines: p.lines, customer: p.customer, raw: p.raw, total, shippingCharged: ship, ...(p.coupon ? { coupon: p.coupon } : {}), ...(p.couponBad ? { couponBad: true } : {}),
     status: 'new', createdAt: at, updatedAt: at, history: [{ status: 'new', at, by: 'website inbox' }],
     source: 'website', ...(leadId != null ? { leadId } : {}), ...(lead.created_at ? { placedAt: lead.created_at } : {}),
     ...(pay ? { pays: [pay], payment: payMirror({}, [pay]) } : {}) };
   writes.push({ op: 'set', collection: 'orders', doc_id: p.id, data: body });
   const stated = n(String(fields.total ?? '').replace(/[^\d.]/g, ''));
-  report.push({ leadId, orderId: p.id, action: 'import', customer: p.customer.name, lines: p.lines.length, items: total, delivery: ship, ...(p.coupon ? { coupon: p.coupon.code } : {}), ...online(lead),
+  report.push({ leadId, orderId: p.id, action: 'import', customer: p.customer.name, lines: p.lines.length, items: total, delivery: ship, ...(p.coupon ? { coupon: p.coupon.code } : {}), ...(p.couponBad ? { warnCoupon: 'Santa code amount not recognised: no discount taken' } : {}), ...online(lead),
     ...(stated && Math.abs(stated - (total + ship)) > 0.5 ? { warn: `buyer's total ₹${stated} ≠ items ₹${total} + delivery ₹${ship}` } : {}) });
 }
 // ---- Orders the buyer cancelled on the website
@@ -177,7 +177,7 @@ if (cancelledFile && fs.existsSync(cancelledFile)) {
     }
     if (lead?.cancel?.by !== 'buyer' || !(Date.parse(lead.cancel.at) > recent)) continue;
     const fields = fieldsOf({ ...lead, fields: lead.fields ?? lead.data ?? lead.payload ?? {} });
-    const p = parseOrder(asText(fields));
+    const p = parseOrder(asText(fields), { coupon: fields.coupon });
     if (p.error) { report.push({ leadId: lead.id, action: 'cancelled by buyer, not readable', why: p.error, refundStatus: refundLine(lead) }); continue; }
     // Ask the inbox to check again: refunds not finished, payments still being processed, or not checked yet.
     if (lead.refund_pending || lead.awaiting_capture || !lead.refund_checked || owes(lead)) retryRefund.push(lead.id);

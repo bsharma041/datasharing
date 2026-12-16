@@ -22,20 +22,24 @@ const FIXTURES = [
   { text: 'Hi!\nOrder TB1|abc\nSanta code: SANTA-7KQ2 −₹50\nThanks', lines: [L('item', 'a', 2, 250), L('bag', 'cat-x', 1, 599)], amount: 50 },
   { text: 'santa code: santa-ab23 - ₹ 200', lines: [L('item', 'a', 1, 700), L('item', ex[1], 2, 299), L('item', ex[2], 1, 249), L('item', 'z', 1, 701)], amount: 200 },
   { text: 'coupon: Santa code: SANTA-9ZZZ −₹1', lines: [L('item', 'a', 3, 7)], amount: 1 },
+  { text: 'note: Santa code: SANTA-AAAA −₹100', lines: [L('item', 'a', 1, 500)], amount: 100 },
+  { text: 'Santa code: SANTA-AAAA −₹500', lines: [L('item', 'a', 1, 500)], amount: 0 },
   { text: 'no coupon here', lines: [L('item', 'a', 1, 100)], amount: 0 },
 ];
 
-test('pasted copy matches santa-rules.js on 5 fixtures', () => {
-  assert.deepEqual([...C.EXCLUDED].filter((x) => ex.includes(x)), [...ex], 'copy lists every original excluded id');
+test('pasted copy matches santa-rules.js on the fixtures', () => {
+  assert.deepEqual([...C.EXCLUDED], [...ex], 'one excluded list: the copy equals the original');
   for (const f of FIXTURES) {
     assert.deepEqual(C.parseCouponLine(f.text) && { ...C.parseCouponLine(f.text) }, R.parseCouponLine(f.text) && { ...R.parseCouponLine(f.text) });
     assert.deepEqual(C.spread(f.lines, f.amount), R.spread(f.lines, f.amount));
   }
 });
 
-test('copy also excludes the Stockroom ids that order codes carry', () => {
+test('both lists exclude the Stockroom ids that order codes carry', () => {
   // Order codes carry the catalog `sid`, not the catalog `id`.
   const sids = ['sjyw6kcu5knaynk3mtxv', 'it-7pc-aesthetic', '7j1kki5qus1llbyd2lbl'];
-  const out = C.spread([L('item', sids[0], 1, 199), L('item', sids[1], 1, 299), L('item', sids[2], 1, 249), L('item', 'z', 1, 800)], 100);
+  for (const S of [C, R]) {
+  const out = S.spread([L('item', sids[0], 1, 199), L('item', sids[1], 1, 299), L('item', sids[2], 1, 249), L('item', 'z', 1, 800)], 100);
   assert.deepEqual(out.map((l) => l.off), [0, 0, 0, 100]);
+  }
 });

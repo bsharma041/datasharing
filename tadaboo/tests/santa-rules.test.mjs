@@ -41,7 +41,7 @@ test('gameAmount', () => {
 });
 
 test('eligibleTotal skips excluded ids, counts bags in full', () => {
-  assert.equal(R.EXCLUDED.length, 3);
+  assert.equal(R.EXCLUDED.length, 6);
   const lines = [
     { kind: 'item', ref: 'some-pencil', qty: 2, price: 100 },
     { kind: 'bag', ref: 'bag-1', qty: 1, units: 12, price: 300 },
@@ -57,6 +57,11 @@ test('couponLine / parseCouponLine', () => {
   assert.deepEqual({ ...R.parseCouponLine(wa) }, { code: 'SANTA-7KQ2', amount: 100 });
   assert.deepEqual({ ...R.parseCouponLine('Santa code: SANTA-7KQ2 -₹50') }, { code: 'SANTA-7KQ2', amount: 50 });
   assert.equal(R.parseCouponLine('no coupon here'), null);
+  // only a line that starts with it counts, and only the game amounts
+  assert.equal(R.parseCouponLine('note: Santa code: SANTA-AAAA −₹100'), null);
+  assert.equal(R.parseCouponLine('thanks Santa code: SANTA-AAAA −₹100'), null);
+  assert.equal(R.parseCouponLine('Santa code: SANTA-AAAA −₹500'), null);
+  assert.deepEqual({ ...R.parseCouponLine('x\n  Santa code: SANTA-AAAA −₹200') }, { code: 'SANTA-AAAA', amount: 200 });
 });
 
 test('spread', () => {
@@ -96,7 +101,12 @@ test('excluded ids exist in catalog.js', () => {
   const sb = { window: {} };
   vm.runInNewContext(src, sb);
   const ids = new Map(sb.window.TADABOO.products.map(p => [p.id, p.name]));
-  assert.deepEqual([...R.EXCLUDED].sort(), ['7pc-aesthetic', 'chocolate-squishy', 'dumpling-squishy']);
-  for (const id of R.EXCLUDED) assert.ok(ids.has(id), id);
+  const sids = new Map(sb.window.TADABOO.products.map(p => [p.sid, p.id]));
+  const catalogIds = ['7pc-aesthetic', 'chocolate-squishy', 'dumpling-squishy'];
+  assert.deepEqual([...R.EXCLUDED].filter(x => ids.has(x)).sort(), catalogIds);
+  // every other entry is the Stockroom id (sid) of one of those products, and each product's sid is listed
+  const rest = [...R.EXCLUDED].filter(x => !ids.has(x));
+  for (const sid of rest) assert.ok(catalogIds.includes(sids.get(sid)), sid);
+  for (const id of catalogIds) assert.ok(R.EXCLUDED.includes(sb.window.TADABOO.products.find(p => p.id === id).sid), id + ' sid');
   assert.equal(ids.get('chocolate-squishy'), 'Chocolate Bar Squishy');
 });

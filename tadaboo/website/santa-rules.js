@@ -5,15 +5,17 @@
   'use strict';
   var ALPHABET = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
   var CODE_RE = new RegExp('^SANTA-[' + ALPHABET + ']{4}$');
-  var LINE_RE = new RegExp('Santa code:\\s*(SANTA-[' + ALPHABET + ']{4})\\s*[\\u2212\\-]\\s*\\u20B9\\s*(\\d+)', 'i');
+  // Anchored to the start of a line: a buyer's note or address must not be able to forge the line mid-text.
+  var LINE_RE = new RegExp('^[ \\t]*Santa code:[ \\t]*(SANTA-[' + ALPHABET + ']{4})[ \\t]*[\\u2212\\-][ \\t]*\\u20B9[ \\t]*(\\d+)', 'im');
   var LEVELS = Object.freeze([
     Object.freeze({ level: 1, amount: 50, min: 499, budget: 150 }),
     Object.freeze({ level: 2, amount: 100, min: 799, budget: 80 }),
     Object.freeze({ level: 3, amount: 200, min: 1299, budget: 40 }),
   ]);
   var WINDOW = Object.freeze({ from: '2026-12-20', to: '2026-12-31' });
-  // Catalog ids of Chocolate Bar Squishy, 7 Pcs Aesthetic Stationery Set, Dumpling Bun Squishy.
-  var EXCLUDED = Object.freeze(['chocolate-squishy', '7pc-aesthetic', 'dumpling-squishy']);
+  // Chocolate Bar Squishy, 7 Pcs Aesthetic Stationery Set, Dumpling Bun Squishy: catalog ids, then the Stockroom
+  // ids ("sid") that TB1 order codes carry. One list, copied into stockroom/app.js.
+  var EXCLUDED = Object.freeze(['chocolate-squishy', '7pc-aesthetic', 'dumpling-squishy', 'sjyw6kcu5knaynk3mtxv', 'it-7pc-aesthetic', '7j1kki5qus1llbyd2lbl']);
   var CEILING = 0.25;
 
   function normPhone(s) {
@@ -56,7 +58,10 @@
 
   function parseCouponLine(text) {
     var m = LINE_RE.exec(String(text == null ? '' : text));
-    return m ? { code: m[1].toUpperCase(), amount: parseInt(m[2], 10) } : null;
+    if (!m) return null;
+    var amount = parseInt(m[2], 10);
+    // Only the three game amounts count; anything else is not a Santa code.
+    return amount === 50 || amount === 100 || amount === 200 ? { code: m[1].toUpperCase(), amount: amount } : null;
   }
 
   // Takes `amount` rupees off the eligible lines in proportion to each line's total (price * qty),
