@@ -40,7 +40,7 @@ const slice = (from, to) => {
 const helpers = ['const n = ', 'const str = '].map((h) => app.slice(app.indexOf(h)).split('\n')[0]).join('\n');
 const orderCode = slice('const DELIVERY = ', '// Gift kits default');
 // eslint-disable-next-line no-new-func
-const { parseOrder, shipDefault, n } = new Function(`${helpers}\n${orderCode}\nreturn { parseOrder, shipDefault, n };`)();
+const { parseOrder, shipDefault, spread, n } = new Function(`${helpers}\n${orderCode}\nreturn { parseOrder, shipDefault, spread, n };`)();
 const ledger = slice('// ---------------------------------------------------------------- payments ledger', '// ---------------------------------------------------------------- end payments ledger');
 // eslint-disable-next-line no-new-func
 const { paysOf, payMirror, mainKind, refundOwed } = new Function(`${helpers}\n${ledger}\nreturn { paysOf, payMirror, mainKind, refundOwed };`)();
@@ -73,7 +73,7 @@ const stockroomOrder = (id) => {
 };
 
 // Inbox field order matches the website's form; this text is what the owner would otherwise paste.
-const FIELD_ORDER = ['order_id', 'name', 'phone', 'delivery', 'address', 'pincode', 'note', 'items', 'total', 'order_code', 'offers_whatsapp'];
+const FIELD_ORDER = ['order_id', 'name', 'phone', 'delivery', 'address', 'pincode', 'note', 'items', 'total', 'order_code', 'coupon', 'offers_whatsapp'];
 const asText = (fields) => {
   const keys = [...FIELD_ORDER.filter((k) => k in fields), ...Object.keys(fields).filter((k) => !FIELD_ORDER.includes(k) && k !== 'website')];
   return keys.map((k) => `${k}: ${String(fields[k] ?? '').trim()}`).join('\n');
@@ -136,18 +136,20 @@ for (const lead of leads) {
   if (p.error) { report.push({ leadId, action: 'skipped', why: p.error }); continue; }
   if (existing.has(p.id)) { const r = recordPayment(lead, p.id); report.push({ leadId, orderId: p.id, action: 'already in Stockroom', ...online(lead), ...(r ? { payment: r.action, ...(r.why ? { paymentNote: r.why } : {}), ...(r.refund ? { refund: r.refund } : {}) } : {}) }); continue; }
   if (writes.some((w) => w.doc_id === p.id)) { report.push({ leadId, orderId: p.id, action: 'duplicate lead, skipped' }); continue; }
-  const total = p.lines.reduce((a, l) => a + n(l.qty) * n(l.price), 0);
-  const ship = shipDefault(p, total);
+  // A Santa code takes its amount off the eligible lines; delivery is still worked out on the total before it.
+  const listTotal = p.lines.reduce((a, l) => a + n(l.qty) * n(l.price), 0);
+  const total = p.coupon ? listTotal - spread(p.lines, p.coupon.amount).reduce((a, l) => a + l.off, 0) : listTotal;
+  const ship = shipDefault(p, listTotal);
   const at = new Date().toISOString();
   // Same body as saveOrder in app.js, plus where it came from.
   const pay = refunded(lead) ? null : rzpPay(lead, 'order');
-  const body = { code: p.code, lines: p.lines, customer: p.customer, raw: p.raw, total, shippingCharged: ship,
+  const body = { code: p.code, lines: p.lines, customer: p.customer, raw: p.raw, total, shippingCharged: ship, ...(p.coupon ? { coupon: p.coupon } : {}),
     status: 'new', createdAt: at, updatedAt: at, history: [{ status: 'new', at, by: 'website inbox' }],
     source: 'website', ...(leadId != null ? { leadId } : {}), ...(lead.created_at ? { placedAt: lead.created_at } : {}),
     ...(pay ? { pays: [pay], payment: payMirror({}, [pay]) } : {}) };
   writes.push({ op: 'set', collection: 'orders', doc_id: p.id, data: body });
   const stated = n(String(fields.total ?? '').replace(/[^\d.]/g, ''));
-  report.push({ leadId, orderId: p.id, action: 'import', customer: p.customer.name, lines: p.lines.length, items: total, delivery: ship, ...online(lead),
+  report.push({ leadId, orderId: p.id, action: 'import', customer: p.customer.name, lines: p.lines.length, items: total, delivery: ship, ...(p.coupon ? { coupon: p.coupon.code } : {}), ...online(lead),
     ...(stated && Math.abs(stated - (total + ship)) > 0.5 ? { warn: `buyer's total ₹${stated} ≠ items ₹${total} + delivery ₹${ship}` } : {}) });
 }
 // ---- Orders the buyer cancelled on the website

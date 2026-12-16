@@ -36,6 +36,13 @@ Orders reach the owner in one of two ways, and both carry the same order code:
    in `DELIVERY` (₹99, ₹149 for North East PIN codes 78/79/737, free from ₹999 of items; collect = 0). It is saved on the order when
    you save it, and the payment amount (items + shipping) follows any edit. Then then **Confirm order and update stock**. This writes a normal sale with id
    `web-<order id>`, so stock, profit and History update exactly as for a Sell-screen sale.
+   **Santa code** (Christmas game, 20-31 Dec 2026): an order may carry `Santa code: SANTA-7KQ2 −₹100` (inbox field `coupon`).
+   `parseOrder` reads it into `coupon: {code, amount}`; `orderModel` shares the amount over the eligible lines (`spread`, a
+   pasted copy of `website/santa-rules.js`, kept in step by `tests/stockroom-santa-copy.test.mjs`), so sale line prices, profit
+   and the order `total` are after the code. Delivery is still worked out on the total before it. The order shows a
+   "Santa code …" row, and a warning if another open order has the same code. The saved order keeps `coupon`; its status
+   is owned by the order Worker, not the Stockroom. Tests: `tests/stockroom-santa.spec.mjs` (Playwright, needs `PLAYWRIGHT_MODULE`),
+   `tests/import-orders.test.mjs`.
 4. Move it through *Packed → Dispatched* (optional tracking) *→ Delivered*. **Cancel order** deletes its
    sale, which puts the stock back.
    **Unpaid for 24 hours:** orders still *New* a day after they came in are listed at the top of the Orders

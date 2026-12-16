@@ -170,7 +170,7 @@ async function importWebLeads(leads) {
     have.add(p.id);
     const m = orderModel(p), at = nowIso();
     // leadId is the order inbox's id (= order id), which the hourly task uses to mark the inbox entry done.
-    const body = { code: p.code, lines: p.lines, customer: p.customer, raw: p.raw, total: m.total, shippingCharged: shipDefault(p, m.total),
+    const body = { code: p.code, lines: p.lines, customer: p.customer, raw: p.raw, total: m.total, shippingCharged: shipDefault(p, m.listTotal), ...(p.coupon ? { coupon: p.coupon } : {}),
       status: 'new', createdAt: at, updatedAt: at, history: [{ status: 'new', at, by: 'website (live)' }],
       source: 'website', leadId: p.id, ...(lead?.id != null ? { wpLeadId: str(lead.id) } : {}), ...(Date.parse(lead?.created_at) ? { placedAt: str(lead.created_at) } : {}) };
     if (await write(() => setDoc('orders', p.id, body))) ids.push(p.id);
@@ -875,11 +875,48 @@ const shipDefault = (o, itemsTotal) => {
   const pin = pinIn(o.raw);
   return DELIVERY.remote.some((p) => pin.startsWith(p)) ? DELIVERY.remoteFee : DELIVERY.fee;
 };
+// copy of website/santa-rules.js — keep in step
+// Santa's Sleigh Run coupon line, "Santa code: SANTA-7KQ2 −₹100". parseCouponLine reads it; spread shares the
+// rupees over the eligible lines (each gets `off`, whole rupees off its line total). Unit `price` can turn
+// fractional, so totals use `off`. The Stockroom also lists the Stockroom ids ("sid") the order code carries.
+const SANTA_ALPHABET = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
+const SANTA_LINE_RE = new RegExp('Santa code:\\s*(SANTA-[' + SANTA_ALPHABET + ']{4})\\s*[\\u2212\\-]\\s*\\u20B9\\s*(\\d+)', 'i');
+// Chocolate Bar Squishy, 7 Pcs Aesthetic Stationery Set, Dumpling Bun Squishy: catalog ids, then their Stockroom ids.
+const EXCLUDED = ['chocolate-squishy', '7pc-aesthetic', 'dumpling-squishy', 'sjyw6kcu5knaynk3mtxv', 'it-7pc-aesthetic', '7j1kki5qus1llbyd2lbl'];
+function santaEligible(l) { return !(l.kind === 'item' && EXCLUDED.indexOf(l.ref) !== -1); }
+function parseCouponLine(text) {
+  const m = SANTA_LINE_RE.exec(String(text == null ? '' : text));
+  return m ? { code: m[1].toUpperCase(), amount: parseInt(m[2], 10) } : null;
+}
+function spread(lines, amount) {
+  const idx = []; let total = 0;
+  lines.forEach((l, i) => { if (santaEligible(l)) { idx.push(i); total += l.price * l.qty; } });
+  const offs = {};
+  if (total > 0 && amount > 0) {
+    const take = Math.min(amount, total); let given = 0, big = idx[0];
+    idx.forEach((i) => {
+      const lt = lines[i].price * lines[i].qty;
+      offs[i] = Math.min(lt, Math.floor(take * lt / total));
+      given += offs[i];
+      if (lt > lines[big].price * lines[big].qty) big = i;
+    });
+    offs[big] += take - given;
+  }
+  return lines.map((l, i) => {
+    const o = {};
+    Object.keys(l).forEach((k) => { o[k] = l[k]; });
+    const off = offs[i] || 0;
+    o.off = off;
+    o.price = off ? l.price - off / l.qty : l.price;
+    return o;
+  });
+}
+// end copy of website/santa-rules.js
 function parseOrder(text) {
   const t = str(text);
   // WhatsApp can wrap the long code line; take everything after "TB1|" up to a blank line, minus spaces.
   // In the website inbox other fields (e.g. offers_whatsapp) can follow the code line, so it also stops at the next field name.
-  const at = t.indexOf('TB1|'), codeText = at < 0 ? '' : t.slice(at).split(/\n\s*\n|\n(?=[ \t]*(?:offers_whatsapp|Offers on WhatsApp|website|order_id|name|phone|delivery|address|pincode|note|items|total)[ \t]*:)/i)[0].replace(/\s+/g, '');
+  const at = t.indexOf('TB1|'), codeText = at < 0 ? '' : t.slice(at).split(/\n\s*\n|\n(?=[ \t]*(?:offers_whatsapp|Offers on WhatsApp|website|order_id|name|phone|delivery|address|pincode|note|items|total|coupon|Santa code)[ \t]*:)/i)[0].replace(/\s+/g, '');
   const m = /^TB1\|(TB-\d{6}-[A-Z0-9]{4})\|([^\s]+)/.exec(codeText);
   if (!m) return { error: 'No TadaBoo order code found. Paste the whole WhatsApp message, or the order’s details from the website order inbox, including the code that starts “TB1|”.' };
   const lines = [];
@@ -891,7 +928,7 @@ function parseOrder(text) {
   }
   const line = (label) => (new RegExp(`^${label}:[ \\t]*(.+)$`, 'mi').exec(t)?.[1] || '').trim().slice(0, 300);
   return {
-    id: m[1], code: m[0], lines, deliveryFee: feeInText(t),
+    id: m[1], code: m[0], lines, deliveryFee: feeInText(t), coupon: parseCouponLine(t),
     customer: { name: line('Name'), phone: line('Phone'), delivery: /door/i.test(line('Delivery')) ? 'door' : 'collect', address: line('Address'), note: line('(?:Gift )?note'),
       offers: ((v) => (/^yes/i.test(v) ? 'yes' : /^no/i.test(v) ? 'no' : ''))(line('(?:Offers on WhatsApp|offers_whatsapp)')) },
     raw: t.slice(0, 4000),
@@ -908,10 +945,16 @@ function orderModel(o, opts = {}) {
         : rec.sellPrice == null ? null : l.units === 1 ? (n(rec.sellPrice) !== n(l.price) ? n(rec.sellPrice) : null)
         : (n(l.price) / l.units < n(rec.sellPrice) / 2 || n(l.price) / l.units > n(rec.sellPrice) * 2 ? n(rec.sellPrice) * l.units : null) };
   });
+  // Santa code: the discount comes off the eligible lines' totals (`off`), so sale prices, profit and the order total are after it.
+  const cp = o.coupon && n(o.coupon.amount) > 0 ? o.coupon : null;
+  const listTotal = lines.reduce((a, l) => a + l.total, 0);
+  const offs = cp ? spread(lines.map((l) => ({ kind: l.kind, ref: l.ref, qty: l.qty, price: n(l.price) })), n(cp.amount)).map((x) => x.off) : [];
+  lines.forEach((l, i) => { l.off = offs[i] || 0; l.paid = l.total - l.off; });
+  const discount = lines.reduce((a, l) => a + l.off, 0);
   const snap = (c) => (c == null ? null : +(+c).toFixed(4));
   const saleLines = lines.filter((l) => l.known).map((l) => (l.kind === 'bag'
-    ? { bagId: l.ref, qty: l.qty, price: l.total, name: l.name }
-    : { itemId: l.ref, qty: l.qty * l.units, price: l.total, name: l.units > 1 ? `${l.name} (${l.qty} × box of ${l.units})` : l.name }));
+    ? { bagId: l.ref, qty: l.qty, price: l.paid, name: l.name }
+    : { itemId: l.ref, qty: l.qty * l.units, price: l.paid, name: l.units > 1 ? `${l.name} (${l.qty} × box of ${l.units})` : l.name }));
   const consumed = expandSale({ lines: saleLines }, S.bags).map((c) => ({ ...c, cost: snap(D.costs[c.itemId]) }));
   // Packaging: what the owner ticked, or (before that) the order's kit × kits, by default one gift kit per bag.
   const packQty = opts.packQty || kitQty(opts.pack || 'gift', opts.kits ?? defaultKits(lines));
@@ -923,12 +966,18 @@ function orderModel(o, opts = {}) {
   const need = {};
   for (const c of [...consumed, ...pieces]) need[c.itemId] = (need[c.itemId] || 0) + c.qty;
   const short = Object.entries(need).filter(([id, q]) => (D.stock[id] ?? 0) < q).map(([id, q]) => `${itemName(id)} (need ${q}, have ${D.stock[id] ?? 0})`);
-  return { lines, sale, totals: saleTotals(sale, D.costs, S.bags, D.packIn), short, unknown: lines.filter((l) => !l.known), total: lines.reduce((a, l) => a + l.total, 0), pack, pieces, packQty: packGiven(packQty) };
+  return { lines, sale, totals: saleTotals(sale, D.costs, S.bags, D.packIn), short, unknown: lines.filter((l) => !l.known), total: listTotal - discount, listTotal, discount, coupon: cp ? { code: str(cp.code), amount: discount } : null, pack, pieces, packQty: packGiven(packQty) };
 }
 const orderLinesHtml = (m) => `<div class="list">${m.lines.map((l) => `<div class="li" style="cursor:default">
     <div class="grow"><div class="name">${esc(l.qty)} × ${esc(l.name)}</div>
       <div class="meta">${l.kind === 'bag' ? 'Gift bag' : l.units > 1 ? `Box of ${esc(l.units)}` : 'Item'} · ${inr(l.price)} each${l.priceDiff != null ? ` · <span class="warnc">Stockroom price ${inr(l.priceDiff)}${l.units > 1 ? ` (₹${esc(n(l.priceDiff) / l.units)} a piece)` : ''}</span>` : ''}</div></div>
     <div class="right"><span class="num">${inr(l.total)}</span>${l.known ? '' : '<span class="chip out">Not found</span>'}</div></div>`).join('')}</div>`;
+// Santa code on an order: the "Santa code SANTA-XXXX −₹N" row, and a warning when another open order already carries the code.
+const couponRowHtml = (m) => (m.coupon && m.discount ? `<div class="sum-row coupon-row"><span>Santa code ${esc(m.coupon.code)}</span><span>−${inr(m.discount)}</span></div>` : '');
+const couponClash = (code, id) => (code ? S.orders.find((x) => x.id !== id && x.status !== 'cancelled' && x.coupon?.code === code) : null);
+const couponWarnHtml = (m, id) => { const c = m.coupon && couponClash(m.coupon.code, id); return c ? `<div class="warn" role="alert">This Santa code is already on order ${esc(c.id)}.</div>` : ''; };
+// Delivery is worked out on the items total before the Santa code (today's after-10% total).
+const listTotalOf = (o) => (o.coupon ? (o.lines || []).reduce((a, l) => a + n(l.qty) * n(l.price), 0) : n(o.total));
 const customerHtml = (c) => `<div class="small muted">${[c?.name && `<b>${esc(c.name)}</b>`, c?.phone && esc(c.phone), c?.delivery === 'door' ? `Door-to-door${c.address ? `: ${esc(c.address)}` : ''}` : 'Collect / discuss', c?.note && `Gift note: “${esc(c.note)}”`, c?.offers === 'yes' && 'OK to send offers', c?.offers === 'no' && 'No offers please'].filter(Boolean).join(' · ')}</div>`;
 
 function viewOrders() {
@@ -952,8 +1001,10 @@ function viewOrders() {
       <div class="section-head"><h3>${esc(p.id)}</h3><span class="num"><b>${inr(m.total)}</b></span></div>
       ${customerHtml(p.customer)}
       ${orderLinesHtml(m)}
+      ${couponRowHtml(m)}
       ${((f) => `<div class="sum-row muted"><span>Delivery${p.deliveryFee == null && p.customer.delivery === 'door' ? ' (website rule)' : ''}</span><span>${f ? inr(f) : 'Free'}</span></div>
-      <div class="sum-row"><span>Customer pays</span><b>${inr(m.total + f)}</b></div>`)(shipDefault(p, m.total))}
+      <div class="sum-row"><span>Customer pays</span><b>${inr(m.total + f)}</b></div>`)(shipDefault(p, m.listTotal))}
+      ${couponWarnHtml(m, p.id)}
       ${dup ? `<div class="warn">This order is already saved (${esc(ORDER_LABEL[dup.status] || dup.status)}). <button class="btn ghost sm" data-act="openOrder" data-id="${esc(dup.id)}">Open it</button></div>` : ''}
       ${m.unknown.length ? `<div class="err">Not in the Stockroom: ${esc(m.unknown.map((l) => l.ref).join(', '))}. Add or restore them before confirming.</div>` : ''}
       ${m.short.length ? `<div class="warn">Not enough stock right now: ${esc(m.short.join('; '))}.</div>` : ''}
@@ -971,7 +1022,7 @@ function viewOrders() {
 }
 function openOrderSheet(id) {
   const o = S.orders.find((x) => x.id === id); if (!o) return toast('This order was removed elsewhere.', true);
-  const draft = { shippingCharged: o.shippingCharged ?? (o.status === 'new' ? shipDefault(o, o.total) : ''), courierCost: o.courierCost ?? '', packQty: o.packQty ? Object.fromEntries(Object.entries(o.packQty).map(([k, v]) => [k, String(v)])) : kitQty(o.pack || 'gift', o.kits ?? defaultKits(o.lines || [])), tracking: o.tracking || '',
+  const draft = { shippingCharged: o.shippingCharged ?? (o.status === 'new' ? shipDefault(o, listTotalOf(o)) : ''), courierCost: o.courierCost ?? '', packQty: o.packQty ? Object.fromEntries(Object.entries(o.packQty).map(([k, v]) => [k, String(v)])) : kitQty(o.pack || 'gift', o.kits ?? defaultKits(o.lines || [])), tracking: o.tracking || '',
     payAmt: '', payVia: 'upi', payRef: '', payAt: localDT(),
     estimate: o.bulk?.estimate ?? '', charge: o.bulk?.charge ?? '', linkAt: o.bulk?.linkAt ? localDT(o.bulk.linkAt) : '', refundRef: '' };
   S.sheet = { kind: 'order', id, draft, orig: JSON.stringify(draft) }; renderSheet();
@@ -987,6 +1038,8 @@ function sheetOrder() {
   ${customerHtml(o.customer)}
   ${o.cancelledByBuyer && st !== 'cancelled' ? `<div class="err" role="alert">The buyer cancelled this order on the website (${esc(fmtDT(o.cancelledByBuyer.at))}) and was refunded automatically. Don’t send it: press Cancel order to put the stock back.</div>` : ''}
   <div class="card" style="padding-block:4px">${orderLinesHtml(m)}</div>
+  ${m.coupon && m.discount ? `<div class="card" style="padding-block:8px">${couponRowHtml(m)}</div>` : ''}
+  ${st === 'cancelled' ? '' : couponWarnHtml(m, o.id)}
   ${st === 'new' ? `
     ${m.unknown.length ? `<div class="err">Not in the Stockroom: ${esc(m.unknown.map((l) => l.ref).join(', '))}. Add or restore them, then confirm.</div>` : ''}
     ${m.short.length ? `<div class="warn">Not enough stock: ${esc(m.short.join('; '))}. You can still confirm; stock will show as Out.</div>` : ''}
@@ -1209,7 +1262,8 @@ async function receiptPng(o) {
   text('ITEM', body('700', 22), muted, { y: y + 20 }); text('AMOUNT', body('700', 22), muted, { align: 'right', x: W - P, y: y + 20 }); y += 30;
   for (const l of m.lines) row(`${l.qty} × ${l.name}${l.units > 1 ? ` (box of ${l.units})` : ''}`, inr(l.total), body('600', 28), ink);
   rule();
-  row('Items', inr(m.total), body('600', 28), ink, 42);
+  row('Items', inr(m.listTotal), body('600', 28), ink, 42);
+  if (m.discount) row(`Santa code ${m.coupon.code}`, `−${inr(m.discount)}`, body('600', 28), ink, 42);
   row(isBulk(o) ? 'Packaging + delivery' : 'Delivery', isBulk(o) && !kindDone(o, 'delivery') ? 'billed separately' : ship ? inr(ship) : 'Free', body('600', 28), ink, 42);
   rule(3, ink);
   const pays = paysOf(o);
@@ -2130,7 +2184,7 @@ const A = {
     const p = S.ord?.parsed; if (!p || p.error) return toast('Read an order first.', true);
     if (S.orders.some((o) => o.id === p.id)) return toast('This order is already saved.', true);
     const m = orderModel(p), at = nowIso();
-    const body = { code: p.code, lines: p.lines, customer: p.customer, raw: p.raw, total: m.total, shippingCharged: shipDefault(p, m.total), status: 'new', createdAt: at, updatedAt: at, history: [{ status: 'new', at }] };
+    const body = { code: p.code, lines: p.lines, customer: p.customer, raw: p.raw, total: m.total, shippingCharged: shipDefault(p, m.listTotal), ...(p.coupon ? { coupon: p.coupon } : {}), status: 'new', createdAt: at, updatedAt: at, history: [{ status: 'new', at }] };
     if (await write(() => setDoc('orders', p.id, body), `Order ${p.id} saved`)) {
       S.ord = { ...blankOrd(), filter: 'active' }; renderAll();
       if (S.orders.some((o) => o.id === p.id)) openOrderSheet(p.id);
