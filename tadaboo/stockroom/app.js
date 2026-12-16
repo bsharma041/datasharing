@@ -417,7 +417,7 @@ function viewHome() {
 const istDay = (t = Date.now()) => new Date(t + 5.5 * 3600e3).toISOString().slice(0, 10);
 // Where visitors came from and where they landed, last 30 days (labels set by website/visit.js).
 const VIEW_SRC = { direct: 'Typed or saved link', google: 'Google', instagram: 'Instagram', whatsapp: 'WhatsApp', facebook: 'Facebook', youtube: 'YouTube', search: 'Other search', ai: 'AI assistants', share: 'Shared by a customer', campaign: 'Other tagged link', other: 'Other websites', unknown: 'Not recorded' };
-const VIEW_LAND = { home: 'Home page', product: 'A product page', bag: 'A gift bag page', guide: 'A gift guide', other: 'Other pages', unknown: 'Not recorded' };
+const VIEW_LAND = { home: 'Home page', product: 'A product page', bag: 'A gift bag page', guide: 'A gift guide', game: 'The Christmas game', other: 'Other pages', unknown: 'Not recorded' };
 function viewsBreakdown(days, dates) {
   const sum = (f) => { const t = {}; for (const d of dates) for (const [k, v] of Object.entries(days[d]?.[f] || {})) t[k] = (t[k] || 0) + n(v); return t; };
   const block = (title, t, names) => {

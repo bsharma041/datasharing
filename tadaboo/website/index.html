@@ -909,6 +909,44 @@ footer .myo{background:none;border:0;cursor:pointer;font:inherit;font-weight:600
 @keyframes obTwinkle{0%,100%{opacity:0;transform:scale(.4) rotate(0)}50%{opacity:1;transform:scale(1.15) rotate(90deg)}}
 @media (max-width:560px){.offerbar{padding:10px 14px;gap:8px 12px;flex-wrap:nowrap}.ob-pct{width:60px;height:60px;font-size:1.35rem;border-width:3px}.ob-txt{flex:1;min-width:0}.ob-name{font-size:1.2rem}.ob-sub{font-size:.88rem}.ob-time{margin-left:0}.ob-cta{min-height:40px;padding:0 14px;font-size:.88rem}.ob-cta span{display:none}.ob-spark{display:none}}
 @media (max-width:420px){.detail .row,.pview .row{flex-direction:column;align-items:flex-start;gap:4px}}
+/* Santa's Sleigh Run (20–31 Dec): the game's chunky look (xmas-2026/game/STYLE.md), only on the checkout's Santa
+   code row and the home banner. The rest of the checkout keeps the shop's own style. */
+.form .santa{grid-column:1/-1;border:2px solid #E3DCD2;border-radius:12px;padding:12px 14px 10px;background:#FFF8F0;display:flex;flex-direction:column;gap:8px}
+.form .santa.on{border-color:#FFC63A;background:#FFF4D2}
+.form .santa label{flex-direction:row;align-items:center;flex-wrap:wrap;gap:8px;font:700 15px/1 var(--f-mark);letter-spacing:.053em;text-transform:uppercase;color:#23264A}
+.form .santa .tag{font:700 .68rem/1 var(--f-body);letter-spacing:.06em;background:#23264A;color:#FFC63A;border-radius:999px;padding:4px 8px}
+.santa-in{display:flex;gap:8px;align-items:flex-start}
+.form .santa input{flex:1;min-width:0;border:2px solid #E3DCD2;min-height:52px;font:600 1rem var(--f-body);letter-spacing:.06em;text-transform:uppercase}
+.form .santa input::placeholder{color:#9A9CB0}
+.form .santa input:focus{border-color:#FF6B2C;box-shadow:0 0 0 3px rgba(255,107,44,.35)}
+.santa-go,.santa-x{flex:none;height:52px;padding:0 18px;border-radius:16px;font:700 15px/1 var(--f-mark);letter-spacing:.053em;text-transform:uppercase;color:#23264A;cursor:pointer;border:0;border-bottom:4px solid #C94E1A;background:#FF6B2C;transition:transform 80ms ease}
+.santa-x{background:#FFF8F0;border:2px solid #E3DCD2;border-bottom-width:4px}
+.santa-go:active,.santa-x:active{transform:translateY(4px);border-bottom-width:0;height:48px}
+.santa-go:focus-visible,.santa-x:focus-visible{outline:3px solid #23264A;outline-offset:2px}
+.santa-msg{margin:0;font-size:.9rem;line-height:1.41;font-weight:500;color:#23264A}
+.santa-msg .yes b{font-family:var(--f-mark);color:var(--price);letter-spacing:.02em}
+.santa-msg .short{font-weight:600}
+.santa-msg .no{color:var(--price);font-weight:600}
+.santa-msg .muted{color:var(--muted)}
+.santa-msg a{color:inherit;text-decoration:underline;text-underline-offset:2px}
+.totals .santa-r{color:var(--ok);font-weight:600}
+.xmasbar{display:flex;align-items:center;justify-content:center;gap:8px 16px;padding:10px var(--gutter);background:linear-gradient(100deg,#161838,#23264A 70%);color:#FFF8F0;border-bottom:3px solid #FFC63A}
+.xmasbar[hidden]{display:none}
+.xb-link{display:flex;align-items:center;gap:14px;min-width:0;color:inherit;text-decoration:none;border-radius:12px}
+.xb-link:focus-visible{outline:3px solid #FFC63A;outline-offset:3px}
+.xb-art{width:46px;height:46px;flex:none}
+.xb-txt{display:flex;flex-direction:column;gap:2px;min-width:0}
+.xb-t{font:700 1.15rem/1.1 var(--f-mark)}
+.xb-s{font-size:.92rem;line-height:1.3;color:#D6D8E8}
+.xb-go{flex:none;display:inline-flex;align-items:center;height:44px;padding:0 18px;border-radius:16px;background:#FFC63A;color:#23264A;border-bottom:4px solid #D9A21F;font:700 15px/1 var(--f-mark);letter-spacing:.053em;text-transform:uppercase;transition:transform 80ms ease}
+.xb-link:active .xb-go{transform:translateY(4px);border-bottom-width:0;height:40px}
+.xb-x{flex:none;width:44px;height:44px;display:grid;place-items:center;background:none;border:0;border-radius:12px;color:#D6D8E8;cursor:pointer}
+.xb-x:hover{background:rgba(255,255,255,.1)}
+.xb-x:focus-visible{outline:3px solid #FFC63A;outline-offset:1px}
+.xb-x svg{width:18px;height:18px}
+@media (max-width:560px){.xmasbar{justify-content:space-between;padding:8px 4px 8px 12px}.xb-link{gap:10px;flex:1}.xb-art{width:36px;height:36px}.xb-t{font-size:1rem}.xb-s{font-size:.82rem}.xb-go{height:40px;padding:0 12px;margin-left:auto}.xb-link:active .xb-go{height:36px}}
+@media (max-width:360px){.xb-art{display:none}}
+@media (prefers-reduced-motion:reduce){.santa-go,.santa-x,.xb-go{transition:none}}
 .price s.was{color:var(--muted);font-weight:500;margin-right:2px}
 .price .off{display:inline-block;background:#C8102E;color:#fff;font-size:.8rem;font-weight:800;letter-spacing:.02em;padding:3px 8px;border-radius:999px;vertical-align:2px;margin-left:2px}
 .price s.was{font-size:.9em}
@@ -1070,6 +1108,15 @@ footer .myo{background:none;border:0;cursor:pointer;font:inherit;font-weight:600
 <a class="skip" href="#top">Skip to content</a>
 
 <div class="offerbar" id="offerbar" role="region" hidden></div>
+<!-- Santa's Sleigh Run: shown by the script below from 20 to 31 Dec (India time) only. -->
+<div class="xmasbar" id="xmasbar" role="region" aria-label="Christmas game" hidden>
+  <a class="xb-link" href="/christmas">
+    <svg class="xb-art" viewBox="0 0 48 48" aria-hidden="true"><path d="M24 3l2.4 5.6L32 11l-5.6 2.4L24 19l-2.4-5.6L16 11l5.6-2.4z" fill="#FFC63A"/><rect x="8" y="24" width="32" height="20" rx="3" fill="#FF6B2C"/><rect x="5" y="19" width="38" height="8" rx="3" fill="#FF8A55"/><rect x="21" y="19" width="6" height="25" fill="#FFC63A"/><path d="M24 19c-3-5-10-6-10-2s6 3 10 2zm0 0c3-5 10-6 10-2s-6 3-10 2z" fill="none" stroke="#FFC63A" stroke-width="2.4" stroke-linejoin="round"/></svg>
+    <span class="xb-txt"><span class="xb-t">Santa's Sleigh Run</span><span class="xb-s">Play our Christmas game and win up to ₹200 off.</span></span>
+    <span class="xb-go">Play</span>
+  </a>
+  <button type="button" class="xb-x" id="xmasX" aria-label="Hide the Christmas game banner"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
+</div>
 <header class="top">
   <div class="wrap">
     <a class="wm" href="#top"><span class="t">TADA</span><span class="s" aria-hidden="true">✦</span><span class="b">BOO</span></a>
@@ -1478,6 +1525,8 @@ footer .myo{background:none;border:0;cursor:pointer;font:inherit;font-weight:600
 
 <!-- Bump ?v= when catalog.js gains fields the page needs, so no buyer runs a new page on a cached old catalogue. -->
 <script src="catalog.js?v=10"></script>
+<!-- Santa's Sleigh Run coupon rules (globalThis.SantaRules), shared with the game page and the order Worker. -->
+<script src="santa-rules.js"></script>
 <!-- Visit count. data-hit is catalog.js orders.url with /hit in place of /order. -->
 <script src="visit.js" data-hit="https://tadaboo-orders.bsharma-04.workers.dev/hit" defer></script>
 <script>
@@ -1653,6 +1702,109 @@ footer .myo{background:none;border:0;cursor:pointer;font:inherit;font-weight:600
     const total = custom + bags, need = Math.max(0, T.minOrder - total);
     return { custom, bags, total, count, need, customOk: need === 0 };
   };
+
+  // ---------- Santa code (Santa's Sleigh Run, 20–31 Dec) ----------
+  // The game page leaves { code, level, amount, min } in localStorage "tb-santa"; the checkout fills the code in and
+  // checks it with the order inbox (/game/check, code + the phone on the form). The minimum counts the bag's eligible
+  // items at the prices it already shows (after the 10%): santa-rules.js eligibleTotal / gameAmount, the same rules the
+  // Worker checks again on /order. Delivery and the ₹299 minimum order still go by the items before the code.
+  // No santa-rules.js (failed to load) or outside the game window: no Santa row at all, checkout as before.
+  const SR = window.SantaRules || null;
+  const SANTA_KEY = "tb-santa", CHECK_URL = T.orders.url ? T.orders.url.replace(/\/order$/, "/game/check") : "";
+  const santaOpen = () => !!(SR && CHECK_URL && SR.inWindow(SR.istDay()));
+  // st: "" not checked · "checking" · "ok" (checked for this code + phone) · "bad" (msg says why)
+  const santa = { st: "", code: "", phone: "", level: 0, amount: 0, min: 0, msg: "", retry: false };   // retry: couldn't check (try Apply again)
+  if (SR && !String(form.santa || "").trim()) { try { const g = JSON.parse(localStorage.getItem(SANTA_KEY)); if (isObj(g) && SR.normCode(g.code)) form.santa = SR.normCode(g.code); } catch {} }
+  const SANTA_WHY = {
+    expired: "This Santa code has expired",
+    unknown: "We can't find this Santa code. Please check it, it looks like SANTA-7KQ2.",
+    phone: "This code was saved with a different mobile number. Use that number in Phone above.",
+    used: "This Santa code has already been used.",
+    address: "A Santa code has already been used for this delivery address.",
+    amount: "This Santa code can't be used on this order.", ceiling: "This Santa code can't be used on this order.", order: "This Santa code can't be used on this order.",
+    off: "Santa codes can't be used just now. You can still place your order without it.",
+    busy: "We couldn't check your Santa code just now. Please try again in a minute.",
+  };
+  const santaLines = () => Object.entries(cart).map(([k, n]) => { const x = (k[0] === "b" ? B : P)[k.slice(2)]; return { kind: k[0] === "b" ? "bag" : "item", ref: k.slice(2), qty: n, price: x.price, pre: Math.max(Number.isFinite(x.pre) ? x.pre : x.price, x.price) }; });
+  // The code's effect on this bag: { code, prize, amount (₹ off now), short (₹ more needed) } or null.
+  function santaNow(t = totals()) {
+    if (santa.st !== "ok" || !santaOpen()) return null;
+    const lines = santaLines(), list = lines.reduce((s, l) => s + l.pre * l.qty, 0);
+    const g = SR.gameAmount(santa.level, SR.eligibleTotal(lines), list, t.total);
+    return { code: santa.code, prize: santa.amount, amount: g.amount, short: g.short };
+  }
+  // Everything the bag costs: items, delivery (from the items before the code), the code's ₹ off, the total.
+  const bill = () => { const t = totals(), q = quote(form.pin, t.total), s = santaNow(t), off = s ? s.amount : 0; return { t, q, s, off, total: t.total - off + (q ? q.fee : 0) }; };
+  const excludedIn = () => Object.keys(cart).some((k) => k[0] === "p" && SR.EXCLUDED.includes(k.slice(2)));
+  function santaMsg() {
+    const typed = String(form.santa || "").trim();
+    if (santa.st === "checking") return `<span class="muted">Checking your code…</span>`;
+    if (santa.st === "bad") return `<span class="no">${esc(santa.msg)}</span>`;
+    const s = santaNow();
+    if (s && s.amount > 0) return `<span class="yes"><b>TADA!</b> ${inr(s.amount)} off applied.</span>`;
+    if (s && s.short > 0) return `<span class="short">Add ${inr(s.short)} more to use your ${inr(s.prize)} off${excludedIn() ? ". Loose squishies and the 7 Pcs Aesthetic Set don't count towards it." : ""}</span>`;
+    if (s) return `<span class="no">${SANTA_WHY.ceiling}</span>`;
+    if (typed && !SR.normCode(typed)) return `<span class="muted">Santa codes look like SANTA-7KQ2.</span>`;
+    if (typed && !SR.normPhone(form.phone)) return `<span class="muted">Add your mobile number above: the one you saved the prize with.</span>`;
+    return typed ? `<span class="muted">Tap Apply to use your code.</span>` : `<span class="muted">Won a prize in <a href="/christmas">Santa's Sleigh Run</a>? Enter your code here.</span>`;
+  }
+  const santaOn = () => santa.st === "ok" && (santaNow()?.amount || 0) > 0;
+  const santaBtn = () => santa.st === "ok" || (santa.st === "bad" && !santa.retry && String(form.santa || "").trim())
+    ? `<button type="button" class="santa-x" id="santaRemove">Remove</button>` : `<button type="button" class="santa-go" id="santaApply">Apply</button>`;
+  const santaHtml = () => !santaOpen() ? "" : `<div class="santa full${santaOn() ? " on" : ""}" id="santaBox">
+          <label for="f-santa">Santa code <span class="tag">Christmas game</span></label>
+          <div class="santa-in"><input id="f-santa" name="santa" value="${esc(form.santa || "")}" placeholder="SANTA-7KQ2" maxlength="20" autocomplete="off" autocapitalize="characters" spellcheck="false" aria-describedby="santaMsg">${santaBtn()}</div>
+          <p class="santa-msg" id="santaMsg" aria-live="polite">${santaMsg()}</p>
+        </div>`;
+  // Refresh the Santa row, the totals and the button without rebuilding the form (keeps focus and typing).
+  function santaRefresh() {
+    const box = $("#santaBox");
+    if (box) {
+      box.classList.toggle("on", santaOn());
+      const old = box.querySelector(".santa-in button"), had = document.activeElement === old;
+      const tmp = document.createElement("div"); tmp.innerHTML = santaBtn();
+      if (old && old.id !== tmp.firstElementChild.id) { old.replaceWith(tmp.firstElementChild); if (had) box.querySelector(".santa-in button").focus(); }
+      $("#santaMsg").innerHTML = santaMsg();
+    }
+    if ($("#totals")) $("#totals").innerHTML = totalsHtml();
+    const b = $("#placeOrder"); if (b && !placing) b.textContent = placeLabel();
+    updateWa();
+  }
+  // Check the code on the form with the phone on the form. auto: only when both look right and that pair wasn't checked yet.
+  let santaSeq = 0, santaTried = "";
+  async function santaCheck(auto) {
+    if (!santaOpen()) return;
+    const code = SR.normCode(form.santa), phone = SR.normPhone(form.phone), pair = code + "|" + phone;
+    if (auto && (!code || !phone || pair === santaTried)) return;
+    santaTried = pair;
+    if (!code) { Object.assign(santa, { st: "bad", msg: String(form.santa || "").trim() ? SANTA_WHY.unknown : "Please enter your Santa code." }); return santaRefresh(); }
+    if (!phone) { Object.assign(santa, { st: "bad", msg: "Add your mobile number above first: the one you saved the prize with." }); santaRefresh(); return $("#f-phone")?.focus(); }
+    const my = ++santaSeq;
+    Object.assign(santa, { st: "checking", code, phone, msg: "", retry: false }); santaRefresh();
+    let res = null;
+    try {
+      const r = await Promise.race([fetch(CHECK_URL, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ code, phone }) }), new Promise((_, rej) => setTimeout(() => rej(new Error("timeout")), 12000))]);
+      res = await r.json().catch(() => null);
+    } catch {}
+    if (my !== santaSeq) return;                                  // a newer check (code or phone changed) answers instead
+    if (res && res.ok === true && [1, 2, 3].includes(res.level)) Object.assign(santa, { st: "ok", level: res.level, amount: Number(res.amount) || 0, min: Number(res.min) || 0, msg: "" });
+    else { const retry = !res || !SANTA_WHY[res.reason] || res.reason === "busy"; Object.assign(santa, { st: "bad", msg: SANTA_WHY[res?.reason] || SANTA_WHY.busy, retry }); if (retry) santaTried = ""; }
+    santaRefresh();
+    announce($("#santaMsg")?.textContent || "");
+  }
+  // The code or phone changed: a checked code no longer counts until it is checked again (automatically when both look right).
+  function santaEdited() {
+    const code = SR && SR.normCode(form.santa), phone = SR && SR.normPhone(form.phone);
+    if (santa.st && (code !== santa.code || phone !== santa.phone)) { santaSeq++; Object.assign(santa, { st: "", msg: "" }); }
+    if (!String(form.santa || "").trim()) santaTried = "";
+    santaRefresh();
+    if (code && phone) santaCheck(true);
+  }
+  function santaClear() {
+    santaSeq++; santaTried = ""; form.santa = ""; save(); Object.assign(santa, { st: "", code: "", phone: "", msg: "" });
+    const i = $("#f-santa"); if (i) i.value = "";
+    santaRefresh(); $("#f-santa")?.focus();
+  }
 
   // ---------- Messages ----------
   let tt, lt;
@@ -1842,7 +1994,7 @@ footer .myo{background:none;border:0;cursor:pointer;font:inherit;font-weight:600
   // ---------- Drawer: bag and gift-bag detail ----------
   const drawer = $("#drawer"), scrim = $("#scrim");
   let lastFocus = null, lastSel = null, view = {};
-  const behind = () => [$(".skip"), $("#offerbar"), $(".top"), $("main"), $("footer"), $("#mbar"), $("#wafab")];
+  const behind = () => [$(".skip"), $("#offerbar"), $("#xmasbar"), $(".top"), $("main"), $("footer"), $("#mbar"), $("#wafab")];
   const noteSeen = () => { if (view.product) markSeen("p:" + view.product); else if (view.bag) markSeen("b:" + view.bag); };
   // Drawer header: Back on the left, "Your bag" on the right. The title stays for screen readers.
   const backBtn = `<button class="back" data-back><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M15 6l-6 6 6 6"/></svg>Back</button>`;
@@ -1963,8 +2115,10 @@ footer .myo{background:none;border:0;cursor:pointer;font:inherit;font-weight:600
     const pl = Object.entries(cart).filter(([k]) => k.startsWith("p:"));
     if (bl.length) { L.push("Gift bags:"); for (const [k, n] of bl) L.push(`• ${B[k.slice(2)].name}${wasNote(k)} × ${n} = ${inr(B[k.slice(2)].price * n)}`); L.push(""); }
     if (pl.length) { L.push("Custom bag items:"); for (const [k, n] of pl) L.push(`• ${P[k.slice(2)].name}${wasNote(k)} × ${n} = ${inr(P[k.slice(2)].price * n)}`); L.push(""); }
-    const q = quote(form.pin, t.total);
-    L.push(`Items: ${inr(t.total)}`, `Delivery: Door-to-door${q ? ` to ${q.region} · ${fee(q)}${eta(q) ? ` · est. ${eta(q)}` : ""}` : ", charge by PIN code"}`, `Total: ${inr(t.total + (q ? q.fee : 0))}`, "");
+    const { q, off, total } = bill();
+    L.push(`Items: ${inr(t.total)}`, `Delivery: Door-to-door${q ? ` to ${q.region} · ${fee(q)}${eta(q) ? ` · est. ${eta(q)}` : ""}` : ", charge by PIN code"}`);
+    if (off) L.push(`Santa discount: −${inr(off)}`);
+    L.push(`Total: ${inr(total)}`, "");
     if (form.name) L.push(`Name: ${form.name}`);
     if (form.phone) L.push(`Phone: ${form.phone}`);
     const addr = String(form.address || "").trim(), pin = String(form.pin || "").trim();
@@ -1972,6 +2126,8 @@ footer .myo{background:none;border:0;cursor:pointer;font:inherit;font-weight:600
     if (form.note) L.push(`Gift note: ${form.note}`);
     L.push(`Offers on WhatsApp: ${form.offers === true ? "Yes please" : "No"}`);
     L.push("", `Order code (please don't edit): ${orderCode()}`);
+    // The Santa code travels on its own line right after the order code (the Stockroom reads it from there).
+    if (off) L.push(SR.couponLine(santa.code, off));
     return L.join("\n");
   }
   function renderCart() {
@@ -2004,6 +2160,7 @@ footer .myo{background:none;border:0;cursor:pointer;font:inherit;font-weight:600
         <label>PIN code<input id="f-pin" name="pin" inputmode="numeric" maxlength="6" autocomplete="postal-code" value="${esc(form.pin || "")}" aria-describedby="shipTo"></label>
         <span class="shipto" id="shipTo" aria-live="polite">${shipTo()}</span>
         <label class="full">Gift note or request (optional)<input id="f-note" name="note" value="${esc(form.note || "")}" placeholder="Happy birthday, Aanya!"></label>
+        ${santaHtml()}
         <label class="full optin"><input type="checkbox" id="f-offers" name="offers"${form.offers === true ? " checked" : ""}><span>Send me TadaBoo offers and new arrivals on WhatsApp. <span class="muted">Optional. Reply STOP any time.</span></span></label>
       </form>
       ${PAY_URL ? `<div class="paywith"><span class="pt">Pay online <span class="secure">${lockIcon}Secured by Razorpay</span></span>
@@ -2018,12 +2175,14 @@ footer .myo{background:none;border:0;cursor:pointer;font:inherit;font-weight:600
       <a class="btn line sm wa-ask" href="https://wa.me/${T.whatsapp}" target="_blank" rel="noopener" data-chat>Ask us on WhatsApp</a>`;
     updateWa();
     if (t.customOk && !T.orders.url) sapi().catch(() => {});
+    if (t.customOk && santaOpen() && !santa.st) santaCheck(true);   // a code saved by the game + a saved phone: check it straight away
   }
   function totalsHtml() {
-    const t = totals(), q = quote(form.pin, t.total), left = D.freeAbove - t.total, toFlat = Number.isFinite(D.flatAbove) ? D.flatAbove - t.total : 0;
+    const { t, q, s, off, total } = bill(), left = D.freeAbove - t.total, toFlat = Number.isFinite(D.flatAbove) ? D.flatAbove - t.total : 0;
     return `<div class="r"><span>Items</span><span>${inr(t.total)}</span></div>
       <div class="r"><span>Delivery</span><span>${q ? fee(q) : `<span class="muted">${String(form.pin || "").trim().length === 6 ? "Check PIN code" : "Enter PIN code"}</span>`}</span></div>
-      <div class="r t"><span>Total</span><span>${inr(t.total + (q ? q.fee : 0))}</span></div>
+      ${off ? `<div class="r santa-r"><span>Santa code <span class="num">${esc(s.code)}</span></span><span>−${inr(off)}</span></div>` : ""}
+      <div class="r t"><span>Total</span><span>${inr(total)}</span></div>
       ${Number.isFinite(left) && left > 0 ? `<span class="freebar" aria-hidden="true"><i style="width:${Math.min(100, (t.total / D.freeAbove) * 100)}%"></i></span>` : ""}
       <span class="note">${!Number.isFinite(left) ? "" : left <= 0 ? "Your order ships free anywhere in India."
         : toFlat > 0 ? `Add ${inr(toFlat)} more for ${inr(D.flat)} delivery anywhere in India, or reach ${inr(D.freeAbove)} for free delivery.`
@@ -2034,7 +2193,7 @@ footer .myo{background:none;border:0;cursor:pointer;font:inherit;font-weight:600
     const when = eta(q);
     return q ? `Delivering to ${esc(q.region)} · ${fee(q)}${when ? `<span class="eta">Arrives ${when}</span>` : ""}` : pin.length === 6 ? "Please check this PIN code." : "";
   }
-  const placeLabel = () => { const t = totals(), q = quote(form.pin, t.total); return `${PAY_URL ? "Place order & pay" : "Place order"} · ${inr(t.total + (q ? q.fee : 0))}`; };
+  const placeLabel = () => `${PAY_URL ? "Place order & pay" : "Place order"} · ${inr(bill().total)}`;
   // Share an item: the phone's own share sheet where there is one, otherwise WhatsApp. Links go to the item's own page.
   const shareBtn = (kind, x) => `<button class="link sharebtn" type="button" data-share="${kind}:${x.id}">${waIcon}Share with a friend</button>`;
   document.addEventListener("click", (e) => {
@@ -2136,7 +2295,7 @@ footer .myo{background:none;border:0;cursor:pointer;font:inherit;font-weight:600
   async function placeOrder(btn, again) {
     if (placing) return;
     const err = $("#ferr"), need = [];
-    drawer.querySelectorAll("#oform [aria-invalid]").forEach((el) => { el.removeAttribute("aria-invalid"); if (el.id === "f-pin") el.setAttribute("aria-describedby", "shipTo"); else el.removeAttribute("aria-describedby"); });
+    drawer.querySelectorAll("#oform [aria-invalid]").forEach((el) => { el.removeAttribute("aria-invalid"); if (el.id === "f-pin") el.setAttribute("aria-describedby", "shipTo"); else if (el.id === "f-santa") el.setAttribute("aria-describedby", "santaMsg"); else el.removeAttribute("aria-describedby"); });
     if (!String(form.name || "").trim()) need.push(["f-name", "your name"]);
     if (!/^[6-9]\d{9}$/.test(mobile(form.phone))) need.push(["f-phone", "a 10-digit mobile number"]);
     if (!String(form.address || "").trim()) need.push(["f-address", "your address"]);
@@ -2146,8 +2305,20 @@ footer .myo{background:none;border:0;cursor:pointer;font:inherit;font-weight:600
       err.textContent = "Please add " + need.map((x) => x[1]).join(", ").replace(/, ([^,]*)$/, " and $1") + ".";
       err.hidden = false; $("#" + need[0][0]).focus(); return;
     }
+    // A Santa code in the box that isn't applied (still checking, or refused): say so rather than order without it unnoticed.
+    // Applied but the bag is now under its minimum: the order goes without it (the row says "Add ₹X more").
+    if (santaOpen() && String(form.santa || "").trim() && santa.st !== "ok") {
+      $("#f-santa").setAttribute("aria-invalid", "true"); $("#f-santa").setAttribute("aria-describedby", "ferr santaMsg");
+      const msg = santa.st === "checking" ? "Still checking your Santa code. One moment, then place your order." : santa.st === "bad" ? santa.msg : "Your Santa code isn't applied yet: tap Apply.";
+      err.textContent = `${msg}${/[.!?]$/.test(msg) ? "" : "."} ${$("#santaRemove") ? "To order without it, tap Remove." : "To order without it, clear the Santa code box."}`;
+      err.hidden = false; $("#f-santa").focus(); return;
+    }
+    if (santa.st === "ok" && !santaOpen()) {   // the game ended (31 Dec 23:59 IST) while this tab was open
+      santaSeq++; form.santa = ""; save(); Object.assign(santa, { st: "", code: "", phone: "", msg: "" }); renderCart();
+      $("#ferr").textContent = SANTA_WHY.expired + ". Your total is updated: please check it and place your order again."; $("#ferr").hidden = false; $("#placeOrder")?.focus(); return;
+    }
     if (bagTotal() >= BULK_BAGS) { err.textContent = BULK_MSG + " Send this order on WhatsApp and we'll arrange it."; err.hidden = false; btn.hidden = true; $("#sendWa").className = "btn"; $("#sendWa").focus(); return; }
-    const t = totals(), id = orderId(), q = quote(form.pin, t.total), total = t.total + q.fee;
+    const { t, q, off, total } = bill(), id = orderId(), sc = off ? santa.code : "";
     const items = Object.entries(cart).map(([k, n]) => `${nameOf(k)}${wasNote(k)} × ${n} = ${inr((k[0] === "b" ? B : P)[k.slice(2)].price * n)}`);
     const fields = {
       order_id: id, name: String(form.name).trim(), phone: mobile(form.phone),
@@ -2155,9 +2326,10 @@ footer .myo{background:none;border:0;cursor:pointer;font:inherit;font-weight:600
       address: String(form.address).trim(), pincode: String(form.pin).trim(),
       note: String(form.note || "").trim(), items: items.join("\n"), total: String(total),
       order_code: orderCode(), offers_whatsapp: form.offers === true ? "Yes" : "No", website: "", // honeypot: must stay empty
+      ...(off ? { coupon: SR.couponLine(sc, off) } : {}),   // checked again by the order inbox; refused → 422 { error: "coupon", reason }
     };
     placing = true; btn.disabled = true; btn.textContent = "Placing your order…"; err.hidden = true;
-    let ok = false, ck = null, bulkNo = false;
+    let ok = false, ck = null, bulkNo = false, couponNo = null;
     try {
       const timeout = new Promise((_, rej) => setTimeout(() => rej(new Error("timeout")), 20000));
       if (T.orders.url) {
@@ -2167,6 +2339,7 @@ footer .myo{background:none;border:0;cursor:pointer;font:inherit;font-weight:600
         const res = await r.json().catch(() => null);
         ok = r.ok && !!res?.success;
         if (r.status === 422 && res?.bulk) bulkNo = true;
+        if (off && res?.error === "coupon") couponNo = res;
         // An earlier try with this order ID did reach us, then the bag changed: send it again as a new order.
         if (r.status === 409 && res?.conflict && !again) { placing = false; sent = true; newOrderIfSent(); return placeOrder(btn, true); }
       } else {
@@ -2176,15 +2349,31 @@ footer .myo{background:none;border:0;cursor:pointer;font:inherit;font-weight:600
       }
     } catch {}
     placing = false;
+    if (!ok && couponNo) {
+      // The inbox turned the Santa code down: nothing was ordered. Say why at the code; the buyer fixes or removes it.
+      // "busy" (couldn't check just now): the code still stands, placing again retries.
+      const why = couponNo.reason, s2 = why === "short" ? santaNow() : null;
+      const msg = s2 && s2.short > 0 ? `Add ${inr(s2.short)} more to use your ${inr(s2.prize)} off` : SANTA_WHY[why] || SANTA_WHY.busy;
+      if (why !== "busy") Object.assign(santa, { st: "bad", msg });
+      santaRefresh(); btn.disabled = false; btn.textContent = placeLabel();
+      err.textContent = `Your order wasn't placed. ${msg}${/[.!?]$/.test(msg) ? "" : "."}${why === "busy" ? "" : " Fix the Santa code, or tap Remove to order without it."}`;
+      err.hidden = false;
+      const f = $("#f-santa"); if (f) { f.setAttribute("aria-invalid", "true"); f.setAttribute("aria-describedby", "ferr santaMsg"); f.focus(); }
+      return;
+    }
     if (!ok) {
       btn.disabled = false; btn.textContent = "Try placing it again"; btn.classList.add("line"); btn.hidden = bulkNo; $("#sendWa").className = "btn"; $("#sendWa").textContent = "Send this order on WhatsApp";   // bulk: WhatsApp only
       err.textContent = bulkNo ? BULK_MSG + " Send this order on WhatsApp and we'll arrange it." : "We couldn't place your order online just now. Your bag is saved: please send it on WhatsApp instead.";
       err.hidden = false; $("#sendWa").focus(); return;
     }
-    const rec = { id, total, items, cart: { ...cart }, sub: t.total, ship: q.fee, region: q.region, eta: eta(q), name: fields.name, phone: fields.phone, at: Date.now(), ...(ck ? { ck: ck.key } : {}) };
+    const rec = { id, total, items, cart: { ...cart }, sub: t.total, ship: q.fee, region: q.region, eta: eta(q), name: fields.name, phone: fields.phone, at: Date.now(), ...(ck ? { ck: ck.key } : {}), ...(off ? { santa: { code: sc, off } } : {}) };
     try { localStorage.setItem(PLACED_KEY, JSON.stringify(rec)); } catch {}
     rememberOrder({ ...rec, how: "site" });
     for (const k of Object.keys(cart)) delete cart[k];
+    if (sc) {   // the code now belongs to this order: don't offer it again on this phone
+      try { const g = JSON.parse(localStorage.getItem(SANTA_KEY)); if (isObj(g) && SR.normCode(g.code) === sc) localStorage.removeItem(SANTA_KEY); } catch {}
+      form.santa = ""; Object.assign(santa, { st: "", code: "", phone: "", msg: "" }); santaTried = "";
+    }
     sent = true; newOrderIfSent(); save();
     view = { placed: true }; renderAll(); renderDrawer(); $("#drawerBody").scrollTop = 0;
     $("#drawerTitle").setAttribute("tabindex", "-1"); $("#drawerTitle").focus();
@@ -2371,6 +2560,7 @@ footer .myo{background:none;border:0;cursor:pointer;font:inherit;font-weight:600
       <ul>${(o.items || []).map((x) => `<li>${esc(x)}</li>`).join("")}</ul>
       <div class="totals">${Number.isFinite(o.ship) ? `<div class="r"><span>Items</span><span>${inr(o.sub)}</span></div>
         <div class="r"><span>Delivery to ${esc(o.region || "you")}</span><span>${o.ship ? inr(o.ship) : "Free"}</span></div>` : ""}
+        ${isObj(o.santa) && o.santa.off > 0 ? `<div class="r santa-r"><span>Santa code <span class="num">${esc(o.santa.code)}</span></span><span>−${inr(o.santa.off)}</span></div>` : ""}
         <div class="r t"><span>Order total</span><span>${inr(o.total)}</span></div>
         ${o.cancelled ? "" : `<span class="note">${o.eta ? `Estimated arrival ${esc(o.eta)}.` : `Delivered in ${esc(T.deliveryDays)}.`}</span>`}</div>
       ${due || o.cancelled ? "" : `<div class="share"><b>Know someone with a party coming up?</b><span class="small" style="text-align:left">Share TadaBoo. Your favourites and this order stay saved on this device for next time.</span>
@@ -2420,13 +2610,15 @@ footer .myo{background:none;border:0;cursor:pointer;font:inherit;font-weight:600
   drawer.addEventListener("input", (e) => {
     const f = e.target.closest("#oform [name]"); if (!f) return;
     form[f.name] = f.type === "checkbox" ? f.checked : f.value; save(); f.removeAttribute("aria-invalid");
-    if (f.name === "pin") f.setAttribute("aria-describedby", "shipTo"); else f.removeAttribute("aria-describedby");
+    if (f.name === "pin") f.setAttribute("aria-describedby", "shipTo"); else if (f.name === "santa") f.setAttribute("aria-describedby", "santaMsg"); else f.removeAttribute("aria-describedby");
     if (f.name === "pin") {
       $("#totals").innerHTML = totalsHtml(); $("#shipTo").innerHTML = shipTo();
       const b = $("#placeOrder"); if (b && !placing) b.textContent = placeLabel();
     }
+    if ((f.name === "santa" || f.name === "phone") && santaOpen()) santaEdited();
     updateWa();
   });
+  drawer.addEventListener("keydown", (e) => { if (e.key === "Enter" && e.target.id === "f-santa") { e.preventDefault(); santaTried = ""; santaCheck(false); } });
   drawer.addEventListener("submit", (e) => e.preventDefault());
   drawer.addEventListener("focusin", (e) => { const pg = $("#prog"); if (pg && e.target.closest("#oform")) pg.innerHTML = progress(1); });
   drawer.addEventListener("click", (e) => {
@@ -2434,6 +2626,8 @@ footer .myo{background:none;border:0;cursor:pointer;font:inherit;font-weight:600
     if (e.target.closest("#copyOrder")) { sent = true; copy(orderText(), "Order copied. Paste it in WhatsApp to " + T.phone); }
     if (e.target.closest("#sendWa")) { rememberWa(); sent = true; }
     if (e.target.closest("#placeOrder")) placeOrder(e.target.closest("#placeOrder"));
+    if (e.target.closest("#santaApply")) { santaTried = ""; santaCheck(false); }
+    if (e.target.closest("#santaRemove")) santaClear();
     if (e.target.closest("#payNow") && shown) payOnline(shown, e.target.closest("#payNow"));
     const pb = e.target.closest("[data-pay-id]"); if (pb) { const o = myOrders.find((x) => x.id === pb.dataset.payId); if (o) payOnline(o, pb, pb.closest(".ocard")?.querySelector(".err")); }
     if (e.target.closest("[data-back]")) {
@@ -2636,6 +2830,7 @@ footer .myo{background:none;border:0;cursor:pointer;font:inherit;font-weight:600
     const discount = (x, saleV, isBag) => {
       x.list = x.price; x.why = "";
       if (Number.isFinite(saleV) && saleV > 0 && saleV < x.price) { x.price = saleV; x.why = "Sale"; }
+      x.pre = x.price;   // before any occasion offer: the Santa code's 25% ceiling counts from here (orders-worker/prices.js `pre`)
       for (const o of OFFERS) if (o.scope === "all" || o.scope === (isBag ? "bags" : "items")) {
         const v = Math.round(x.list * (1 - o.pct / 100)); if (v < x.price) { x.price = v; x.why = String(o.name || "Offer"); }
       }
@@ -2694,6 +2889,12 @@ footer .myo{background:none;border:0;cursor:pointer;font:inherit;font-weight:600
       const y = $("#drawerBody").scrollTop; renderDrawer(true); $("#drawerBody").scrollTop = y;
     }
   }
+  // Christmas banner (Santa's Sleigh Run) inside the game window only; hidden for the rest of the visit once closed.
+  { const bar = $("#xmasbar"); let x = false; try { x = sessionStorage.getItem("tb-xmas-bar") === "x"; } catch {}
+    if (bar && santaOpen() && !x) {
+      bar.hidden = false;
+      $("#xmasX").addEventListener("click", () => { bar.hidden = true; try { sessionStorage.setItem("tb-xmas-bar", "x"); } catch {} $(".top .wm")?.focus(); });
+    } }
   const returning = !!(Object.keys(cart).length || myOrders.length || favs.length || seenList.length);
   // Phone menu row: fade the right edge only while more links are off screen.
   { const nav = $(".top nav"), fade = () => nav.classList.toggle("more", nav.scrollLeft + nav.clientWidth < nav.scrollWidth - 4);
