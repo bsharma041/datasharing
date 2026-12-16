@@ -12,6 +12,17 @@
 //   POST /order/cancel          public, from www.tadaboo.com: { order_id, key, confirm } → the buyer cancels their own
 //                               order (only while it is still "new") and every payment on it is refunded in full
 //   POST /orders/<id>/refund    owner only → tries again to refund a buyer-cancelled order (after a refund failed)
+//   GET  /game/status           public (GET allowed) → { open, left: { 1, 2, 3 } }   Santa's Sleigh Run (game.js):
+//   POST /game/start            public, { level } → { token }                         signed, no KV write
+//   POST /game/clear            public, { token, caught, ms } → { ticket } or 422      signed, no KV write
+//   POST /game/claim            public, { ticket, phone } → { code, level, amount, min } (one code per phone)
+//   POST /game/check            public, { code, phone } → { ok, amount, min } | { ok: false, reason }
+//   POST /game/coupons/<CODE>/use|release   owner only → mark a code used on a (WhatsApp) order / free it again
+//   GET  /game/stats            owner only → { issued: { 1, 2, 3 }, reserved, used }
+//   /order with fields.coupon (the "Santa code: SANTA-XXXX −₹N" line) checks the code against the phone, the window,
+//   the minimum (stock.json prices) and the delivery address, then reserves it for the order; /orders/<id>/status
+//   won → the code is used, rejected → issued again. Secret GAME_SECRET; without it /game answers 503 and /order
+//   refuses a coupon (orders without one work as before).
 //
 // Razorpay: var RAZORPAY_KEY_ID (wrangler.toml, public), secrets RAZORPAY_KEY_SECRET and RAZORPAY_WEBHOOK_SECRET.
 // The amount charged is the total stored with the order when it was placed, never a number sent with /pay/create.
@@ -48,6 +59,8 @@
 // website order shows up there within a minute. The order is stored here first either way; the copy's result
 // is kept as KV copy:<id> ("ok" or "failed: …", shown as `copy` in /orders) and the hourly task still imports from this inbox.
 
+import { gameRoute, couponForOrder, reserveCoupon, couponOnStatus } from './game.js';
+
 const ALLOWED_ORIGINS = ['https://www.tadaboo.com', 'https://tadaboo.com', 'https://tadaboo-shop.pages.dev'];
 const REQUIRED = ['order_id', 'name', 'phone', 'address', 'pincode', 'items', 'total', 'order_code'];
 const MAX_FIELD = 4000, MAX_BODY = 20000, PER_IP_PER_HOUR = 10;
@@ -67,8 +80,8 @@ const WP = { url: 'https://api.websitepublisher.ai/iapi/project/30289/leads/subm
 const json = (body, status = 200, headers = {}) =>
   new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json; charset=utf-8', ...headers } });
 
-const cors = (origin, env = {}) => (ALLOWED_ORIGINS.includes(origin) || (env.DEV_ORIGIN && origin === env.DEV_ORIGIN) || /^https:\/\/[a-z0-9-]+\.tadaboo-shop\.pages\.dev$/.test(origin)
-  ? { 'access-control-allow-origin': origin, 'access-control-allow-methods': 'POST, OPTIONS', 'access-control-allow-headers': 'content-type', 'access-control-max-age': '86400', vary: 'Origin' }
+const cors = (origin, env = {}, methods = 'POST, OPTIONS') => (ALLOWED_ORIGINS.includes(origin) || (env.DEV_ORIGIN && origin === env.DEV_ORIGIN) || /^https:\/\/[a-z0-9-]+\.tadaboo-shop\.pages\.dev$/.test(origin)
+  ? { 'access-control-allow-origin': origin, 'access-control-allow-methods': methods, 'access-control-allow-headers': 'content-type', 'access-control-max-age': '86400', vary: 'Origin' }
   : null);
 
 // Constant-time compare for the owner token.
@@ -76,6 +89,7 @@ const sameSecret = (a, b) => {
   if (typeof a !== 'string' || typeof b !== 'string' || !b || a.length !== b.length) return false;
   let d = 0; for (let i = 0; i < a.length; i++) d |= a.charCodeAt(i) ^ b.charCodeAt(i); return d === 0;
 };
+const GAME_METHODS = 'GET, POST, OPTIONS';
 const isOwner = (req, env) => sameSecret((req.headers.get('authorization') || '').replace(/^Bearer\s+/i, ''), env.ADMIN_TOKEN);
 
 // ---- Razorpay ----
@@ -93,10 +107,11 @@ const PAY_SINCE = Date.parse('2026-11-21T08:57:55Z'), PAY_HOURS = 24;   // same 
 const REMOTE_PIN = ['78', '79', '737'], FEE = { india: 99, remote: 149 }, FREE_ABOVE = 999;
 const feeFor = (pin) => (REMOTE_PIN.some((p) => String(pin || '').trim().startsWith(p)) ? FEE.remote : FEE.india);
 const NUM = /^\d{1,6}(\.\d{1,2})?$/;
-// Does the total add up? Items from the order code (kind:id:qty:units:unitPrice, …) plus a known delivery charge.
+// Does the total add up? Items from the order code (kind:id:qty:units:unitPrice, …), less a checked Santa code's
+// `off` (₹), plus a known delivery charge. Delivery and the minimum order go by the items before the Santa code.
 // Minimum order: items (gift bags included, delivery excluded) must total at least this. Same as minOrder in catalog.js.
 const MIN_ORDER = 299;
-function totalCheck(f) {
+function totalCheck(f, off = 0) {
   const lines = String(f.order_code || '').split('|')[2] || '';
   let items = 0;
   for (const l of lines.split(',')) {
@@ -104,11 +119,11 @@ function totalCheck(f) {
     if (p.length !== 5 || !/^[bi]$/.test(p[0]) || !/^\d{1,4}$/.test(p[2]) || !/^\d{1,3}$/.test(p[3]) || !NUM.test(p[4]) || n < 1) return 'bad order code';
     items += n * price;
   }
-  const total = Number(f.total), fee = Math.round((total - items) * 100) / 100;
+  const total = Number(f.total), fee = Math.round((total - (items - off)) * 100) / 100;
   if (!NUM.test(String(f.total).trim()) || items <= 0) return 'bad total';
   if (items < MIN_ORDER) return `items ₹${items} below the ₹${MIN_ORDER} minimum order`;
   const want = items >= FREE_ABOVE ? 0 : feeFor(f.pincode);
-  if (fee !== want) return `total ${total} doesn't match items ${items} + delivery ${want}`;
+  if (fee !== want) return `total ${total} doesn't match items ${items}${off ? ` − Santa code ${off}` : ''} + delivery ${want}`;
   return '';
 }
 
@@ -466,15 +481,24 @@ async function placeOrder(req, env, origin, ctx) {
   await env.ORDERS.put(rlKey, String(count + 1), { expirationTtl: 3700 });
 
   const key = `order:${id}`, prev = await env.ORDERS.get(key, 'json');
-  if (prev && (prev.fields?.order_code !== fields.order_code || prev.fields?.total !== fields.total || prev.fields?.pincode !== fields.pincode))
+  if (prev && (prev.fields?.order_code !== fields.order_code || prev.fields?.total !== fields.total || prev.fields?.pincode !== fields.pincode || prev.fields?.coupon !== fields.coupon))
     return json({ success: false, error: 'Order id already used', conflict: true }, 409, h);  // bag changed after a lost reply: page makes a new id
   if (!prev) {                                                                            // same order sent twice: keep the first
+    // A Santa code is checked again here (phone, window, minimum, address) and refused outright if it doesn't hold:
+    // the page then offers the order without it.
+    let santa = null;
+    if (fields.coupon && fields.coupon.trim()) {
+      try { santa = await couponForOrder(env, fields); } catch { return json({ success: false, error: 'coupon', reason: 'busy' }, 503, h); }
+      if (!santa.ok) return json({ success: false, error: 'coupon', reason: santa.reason, ...(santa.short ? { short: santa.short } : {}) }, 422, h);
+    }
     const order = { id, form_name: 'tadaboo_order', status: 'new', created_at: new Date().toISOString(), fields,
       metadata: { country: req.cf?.country || '', city: req.cf?.city || '' } };
     if (/^[0-9a-f]{64}$/.test(String(body.cancel_hash || ''))) order.cancel_hash = body.cancel_hash;
-    let check = totalCheck(fields);
+    let check = totalCheck(fields, santa ? santa.amount : 0);
     if (!check) { const pc = await priceCheck(fields, env); if (pc.bad) check = `price below shop price: ${pc.bad}`; else if (pc.skipped) order.price_check = `skipped (${pc.skipped})`; }
     if (check) order.check = check;
+    // Reserved before the order is stored: never an order holding an unreserved code.
+    if (santa) { try { await reserveCoupon(env, santa, id); } catch { return json({ success: false, error: 'coupon', reason: 'busy' }, 503, h); } }
     await env.ORDERS.put(key, JSON.stringify(order), { metadata: { status: 'new' } });
     if (env.WP_KEY && ctx) ctx.waitUntil(copyToWebsitePublisher(env, key, order));
   }
@@ -583,13 +607,17 @@ async function setStatus(id, req, env) {
   }
   o.status = body.status; o.updated_at = new Date().toISOString();
   await saveOrder(env, o);
-  return json({ success: true, id, status: o.status });
+  let coupon = '';
+  try { await couponOnStatus(env, o, o.status); } catch (e) { coupon = `Santa code not updated: ${String(e?.message || e).slice(0, 80)}`; }
+  return json({ success: true, id, status: o.status, ...(coupon ? { coupon } : {}) });
 }
 
 export default {
   async fetch(req, env, ctx) {
     const url = new URL(req.url), origin = req.headers.get('origin') || '';
-    if (req.method === 'OPTIONS') { const h = cors(origin, env); return new Response(null, { status: h ? 204 : 403, headers: h || {} }); }
+    const isGame = url.pathname.startsWith('/game/');
+    if (req.method === 'OPTIONS') { const h = cors(origin, env, isGame ? GAME_METHODS : undefined); return new Response(null, { status: h ? 204 : 403, headers: h || {} }); }
+    if (isGame) return gameRoute(req, env, url, { h: cors(origin, env, GAME_METHODS), owner: isOwner(req, env) });
     if (url.pathname === '/order' && req.method === 'POST') return placeOrder(req, env, origin, ctx);
     if (url.pathname === '/hit' && req.method === 'POST') return hit(req, env, origin);
     if (url.pathname === '/pay/create' && req.method === 'POST') return payCreate(req, env, origin);
