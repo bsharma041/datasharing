@@ -505,6 +505,33 @@ test('owner routes: use / release a code for WhatsApp orders; stats; auth', asyn
   assert.deepEqual(r.body, { issued: { 1: 0, 2: 1, 3: 0 }, reserved: 0, used: 0 });
 });
 
+test('owner release with an orderId only frees the order that holds the code', async () => {
+  fresh();
+  const e = env();
+  const code = (await claim(e, 2)).body.code;
+  const O = { owner: true, origin: '' };
+  await call(e, 'POST', `/game/coupons/${code}/use`, { orderId: 'TB-261222-WA01' }, O);
+  let r = await call(e, 'POST', `/game/coupons/${code}/release`, { orderId: 'TB-261222-WA02' }, O);
+  assert.equal(r.status, 200);
+  assert.equal(r.body.changed, false);
+  assert.equal(r.body.status, 'used');
+  let rec = await couponRec(e, code);
+  assert.deepEqual([rec.status, rec.order], ['used', 'TB-261222-WA01'], 'other order untouched');
+  r = await call(e, 'POST', `/game/coupons/${code}/release`, { orderId: 'nope' }, O);
+  assert.equal(r.status, 422);
+  r = await call(e, 'POST', `/game/coupons/${code}/release`, { orderId: 'TB-261222-WA01' }, O);
+  assert.equal(r.status, 200);
+  assert.equal(r.body.status, 'issued');
+  rec = await couponRec(e, code);
+  assert.deepEqual([rec.status, rec.order], ['issued', undefined]);
+  // Used again on another order, then the first order's release is repeated by the next hourly run: no-op.
+  await call(e, 'POST', `/game/coupons/${code}/use`, { orderId: 'TB-261222-WA03' }, O);
+  r = await call(e, 'POST', `/game/coupons/${code}/release`, { orderId: 'TB-261222-WA01' }, O);
+  assert.equal(r.body.changed, false);
+  rec = await couponRec(e, code);
+  assert.deepEqual([rec.status, rec.order], ['used', 'TB-261222-WA03']);
+});
+
 test('CORS: game routes refuse other origins, answer preflight with GET and POST', async () => {
   fresh();
   const e = env();

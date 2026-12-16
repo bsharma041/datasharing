@@ -37,6 +37,15 @@ test('code typed with a space instead of a dash is accepted', async () => {
   assert.equal(r.reqs[0].method, 'POST');
 });
 
+test('coupon release with an order id sends it; bad id exits 2', async () => {
+  const r = await run(['coupon', 'release', 'SANTA-7KQ2', 'TB-261220-AB12']);
+  assert.equal(r.code, 0);
+  assert.deepEqual(r.reqs.map((q) => [q.method, q.path, q.body]), [['POST', '/game/coupons/SANTA-7KQ2/release', '{"orderId":"TB-261220-AB12"}']]);
+  const b = await run(['coupon', 'release', 'SANTA-7KQ2', 'nope']);
+  assert.equal(b.code, 2);
+  assert.equal(b.reqs.length, 0);
+});
+
 test('game stats is a GET with the owner token', async () => {
   const r = await run(['game', 'stats'], [200, '{"issued":{"1":0,"2":0,"3":0},"reserved":0,"used":0}']);
   assert.equal(r.code, 0);

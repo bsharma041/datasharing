@@ -6,7 +6,7 @@
 #   bash tadaboo/scripts/orders.sh views [days] > views.json              website visits per day (default 30)
 #   bash tadaboo/scripts/orders.sh refund <TB-…id>                        try again to refund a buyer-cancelled order
 #   bash tadaboo/scripts/orders.sh coupon use <SANTA-code> <TB-…id>      mark a Santa game code used on an order (WhatsApp orders)
-#   bash tadaboo/scripts/orders.sh coupon release <SANTA-code>           give a Santa game code back (order cancelled)
+#   bash tadaboo/scripts/orders.sh coupon release <SANTA-code> [TB-…id]  give a code back; with an order id only if that order holds it (the hourly task always passes it)
 #   bash tadaboo/scripts/orders.sh game stats                             Santa game codes: issued per level, reserved, used
 #
 # Needs ~/.tadaboo/orders.env (never committed), or the same two variables in the environment:
@@ -29,12 +29,15 @@ case "${1:-}" in
           case "${2:-}" in
             use)     [[ "${4:-}" =~ ^TB-[0-9]{6}-[A-Z0-9]{4}$ ]] || { echo "bad order id"; exit 2; }
                      curl -sS --fail-with-body "${auth[@]}" -H 'content-type: application/json' -d "{\"orderId\":\"$4\"}" "$TADABOO_ORDERS_URL/game/coupons/$code/use"; echo ;;
-            release) curl -sS --fail-with-body "${auth[@]}" -X POST "$TADABOO_ORDERS_URL/game/coupons/$code/release"; echo ;;
+            release) if [ -n "${4:-}" ]; then
+                       [[ "$4" =~ ^TB-[0-9]{6}-[A-Z0-9]{4}$ ]] || { echo "bad order id"; exit 2; }
+                       curl -sS --fail-with-body "${auth[@]}" -H 'content-type: application/json' -d "{\"orderId\":\"$4\"}" "$TADABOO_ORDERS_URL/game/coupons/$code/release"
+                     else curl -sS --fail-with-body "${auth[@]}" -X POST "$TADABOO_ORDERS_URL/game/coupons/$code/release"; fi; echo ;;
             *) echo "coupon use|release"; exit 2 ;;
           esac ;;
   game)   [ "${2:-}" = stats ] || { echo "game stats"; exit 2; }
           curl -sS --fail-with-body "${auth[@]}" "$TADABOO_ORDERS_URL/game/stats"; echo ;;
   views)  [[ "${2:-30}" =~ ^[0-9]{1,3}$ ]] || { echo "bad days"; exit 2; }
           curl -fsS "${auth[@]}" "$TADABOO_ORDERS_URL/views?days=${2:-30}" ;;
-  *) sed -n 2,15p "$0"; exit 2 ;;
+  *) sed -n 2,14p "$0"; exit 2 ;;
 esac

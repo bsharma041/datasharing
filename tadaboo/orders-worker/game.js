@@ -12,7 +12,7 @@
 //                                    (unknown | phone | used | expired). Failures other than expired count per IP per
 //                                    hour (rlg:<ip>:<hour>); after CHECK_FAILS → 429. A successful check writes nothing.
 //   POST /game/coupons/<CODE>/use { orderId }  owner → marks the code used on that order (WhatsApp orders)
-//   POST /game/coupons/<CODE>/release          owner → back to issued (order and address cleared)
+//   POST /game/coupons/<CODE>/release { orderId? } owner → back to issued (order and address cleared); with orderId only if that order holds the code
 //   GET  /game/stats                           owner → { issued: { 1, 2, 3 }, reserved, used }
 //
 // /order with `fields.coupon` (the line "Santa code: SANTA-XXXX −₹N") calls couponForOrder, then reserveCoupon;
@@ -276,9 +276,15 @@ async function ownerUse(req, env, code) {
   return json({ success: true, code, status: 'used', order: orderId, level: rec.level, amount: rec.amount, min: rec.min });
 }
 
-async function ownerRelease(env, code) {
+async function ownerRelease(req, env, code) {
+  const b = await readJson(req).catch(() => null);                       // body is optional: {} or none = manual release
+  const orderId = b && b.orderId != null ? String(b.orderId) : '';
+  if (orderId && !ORDER_ID.test(orderId)) return json({ success: false, error: 'orderId' }, 422);
   const rec = await env.ORDERS.get(`coupon:${code}`, 'json');
   if (!isObj(rec)) return json({ success: false, error: 'unknown' }, 404);
+  // With an orderId, free the code only if that order holds it (same guard as couponOnStatus): repeating a
+  // release for a cancelled order must never free a code that has since gone to another order.
+  if (orderId && rec.order && rec.order !== orderId) return json({ success: true, code, status: rec.status, changed: false, order: rec.order, note: 'held by another order: unchanged' });
   await release(env, code, rec);
   return json({ success: true, code, status: 'issued' });
 }
@@ -311,7 +317,7 @@ export async function gameRoute(req, env, url, { h, owner }) {
       if (own && m === 'POST') {
         const code = R.normCode(own[1]);
         if (!code) return json({ success: false, error: 'unknown' }, 404);
-        return await (own[2] === 'use' ? ownerUse(req, env, code) : ownerRelease(env, code));
+        return await (own[2] === 'use' ? ownerUse(req, env, code) : ownerRelease(req, env, code));
       }
       return json({ success: false, error: 'Not found' }, 404);
     } catch (e) { return json({ success: false, error: `error: ${String(e?.message || e).slice(0, 80)}` }, 500); }
