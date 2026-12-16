@@ -914,7 +914,7 @@ footer .myo{background:none;border:0;cursor:pointer;font:inherit;font-weight:600
 .form .santa{grid-column:1/-1;border:2px solid #E3DCD2;border-radius:12px;padding:12px 14px 10px;background:#FFF8F0;display:flex;flex-direction:column;gap:8px}
 .form .santa.on{border-color:#FFC63A;background:#FFF4D2}
 .form .santa label{flex-direction:row;align-items:center;flex-wrap:wrap;gap:8px;font:700 15px/1 var(--f-mark);letter-spacing:.053em;text-transform:uppercase;color:#23264A}
-.form .santa .tag{font:700 .68rem/1 var(--f-body);letter-spacing:.06em;background:#23264A;color:#FFC63A;border-radius:999px;padding:4px 8px}
+.form .santa .tag{font:700 .75rem/1 var(--f-body);letter-spacing:.06em;background:#23264A;color:#FFC63A;border-radius:999px;padding:4px 8px}
 .santa-in{display:flex;gap:8px;align-items:flex-start}
 .form .santa input{flex:1;min-width:0;border:2px solid #E3DCD2;min-height:52px;font:600 1rem var(--f-body);letter-spacing:.06em;text-transform:uppercase}
 .form .santa input::placeholder{color:#9A9CB0}
@@ -930,23 +930,14 @@ footer .myo{background:none;border:0;cursor:pointer;font:inherit;font-weight:600
 .santa-msg .muted{color:var(--muted)}
 .santa-msg a{color:inherit;text-decoration:underline;text-underline-offset:2px}
 .totals .santa-r{color:var(--ok);font-weight:600}
-.xmasbar{display:flex;align-items:center;justify-content:center;gap:8px 16px;padding:10px var(--gutter);background:linear-gradient(100deg,#161838,#23264A 70%);color:#FFF8F0;border-bottom:3px solid #FFC63A}
-.xmasbar[hidden]{display:none}
-.xb-link{display:flex;align-items:center;gap:14px;min-width:0;color:inherit;text-decoration:none;border-radius:12px}
-.xb-link:focus-visible{outline:3px solid #FFC63A;outline-offset:3px}
-.xb-art{width:46px;height:46px;flex:none}
-.xb-txt{display:flex;flex-direction:column;gap:2px;min-width:0}
-.xb-t{font:700 1.15rem/1.1 var(--f-mark)}
-.xb-s{font-size:.92rem;line-height:1.3;color:#D6D8E8}
-.xb-go{flex:none;display:inline-flex;align-items:center;height:44px;padding:0 18px;border-radius:16px;background:#FFC63A;color:#23264A;border-bottom:4px solid #D9A21F;font:700 15px/1 var(--f-mark);letter-spacing:.053em;text-transform:uppercase;transition:transform 80ms ease}
-.xb-link:active .xb-go{transform:translateY(4px);border-bottom-width:0;height:40px}
-.xb-x{flex:none;width:44px;height:44px;display:grid;place-items:center;background:none;border:0;border-radius:12px;color:#D6D8E8;cursor:pointer}
-.xb-x:hover{background:rgba(255,255,255,.1)}
-.xb-x:focus-visible{outline:3px solid #FFC63A;outline-offset:1px}
-.xb-x svg{width:18px;height:18px}
-@media (max-width:560px){.xmasbar{justify-content:space-between;padding:8px 4px 8px 12px}.xb-link{gap:10px;flex:1}.xb-art{width:36px;height:36px}.xb-t{font-size:1rem}.xb-s{font-size:.82rem}.xb-go{height:40px;padding:0 12px;margin-left:auto}.xb-link:active .xb-go{height:36px}}
-@media (max-width:360px){.xb-art{display:none}}
-@media (prefers-reduced-motion:reduce){.santa-go,.santa-x,.xb-go{transition:none}}
+.ob-game{display:block;margin-top:4px;font:700 clamp(.95rem,.85rem + .4vw,1.1rem)/1.25 var(--f-mark);color:#23264A}
+a.ob-game{text-decoration:underline;text-decoration-thickness:2px;text-underline-offset:3px;min-height:24px}
+a.ob-game:focus-visible{outline:3px solid #23264A;outline-offset:2px;border-radius:4px}
+.ob-game b{background:#23264A;color:#FFC63A;border-radius:6px;padding:0 6px;letter-spacing:.04em;white-space:nowrap}
+@media (max-width:560px){.ob-game{font-size:.88rem;margin-top:2px}.ob-terms{display:none}}
+.santa-open{all:unset;cursor:pointer;grid-column:1/-1;justify-self:start;font-size:.9rem;font-weight:600;color:var(--ink);text-decoration:underline;text-underline-offset:3px;min-height:44px;display:inline-flex;align-items:center}
+.santa-open:focus-visible{outline:3px solid #23264A;outline-offset:2px;border-radius:4px}
+@media (prefers-reduced-motion:reduce){.santa-go,.santa-x{transition:none}}
 .price s.was{color:var(--muted);font-weight:500;margin-right:2px}
 .price .off{display:inline-block;background:#C8102E;color:#fff;font-size:.8rem;font-weight:800;letter-spacing:.02em;padding:3px 8px;border-radius:999px;vertical-align:2px;margin-left:2px}
 .price s.was{font-size:.9em}
@@ -1108,15 +1099,6 @@ footer .myo{background:none;border:0;cursor:pointer;font:inherit;font-weight:600
 <a class="skip" href="#top">Skip to content</a>
 
 <div class="offerbar" id="offerbar" role="region" hidden></div>
-<!-- Santa's Sleigh Run: shown by the script below from 20 to 31 Dec (India time) only. -->
-<div class="xmasbar" id="xmasbar" role="region" aria-label="Christmas game" hidden>
-  <a class="xb-link" href="/christmas">
-    <svg class="xb-art" viewBox="0 0 48 48" aria-hidden="true"><path d="M24 3l2.4 5.6L32 11l-5.6 2.4L24 19l-2.4-5.6L16 11l5.6-2.4z" fill="#FFC63A"/><rect x="8" y="24" width="32" height="20" rx="3" fill="#FF6B2C"/><rect x="5" y="19" width="38" height="8" rx="3" fill="#FF8A55"/><rect x="21" y="19" width="6" height="25" fill="#FFC63A"/><path d="M24 19c-3-5-10-6-10-2s6 3 10 2zm0 0c3-5 10-6 10-2s-6 3-10 2z" fill="none" stroke="#FFC63A" stroke-width="2.4" stroke-linejoin="round"/></svg>
-    <span class="xb-txt"><span class="xb-t">Santa's Sleigh Run</span><span class="xb-s">Play our Christmas game and win up to ₹200 off.</span></span>
-    <span class="xb-go">Play</span>
-  </a>
-  <button type="button" class="xb-x" id="xmasX" aria-label="Hide the Christmas game banner"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
-</div>
 <header class="top">
   <div class="wrap">
     <a class="wm" href="#top"><span class="t">TADA</span><span class="s" aria-hidden="true">✦</span><span class="b">BOO</span></a>
@@ -1526,7 +1508,7 @@ footer .myo{background:none;border:0;cursor:pointer;font:inherit;font-weight:600
 <!-- Bump ?v= when catalog.js gains fields the page needs, so no buyer runs a new page on a cached old catalogue. -->
 <script src="catalog.js?v=10"></script>
 <!-- Santa's Sleigh Run coupon rules (globalThis.SantaRules), shared with the game page and the order Worker. -->
-<script src="santa-rules.js"></script>
+<script src="santa-rules.js?v=1"></script>
 <!-- Visit count. data-hit is catalog.js orders.url with /hit in place of /order. -->
 <script src="visit.js" data-hit="https://tadaboo-orders.bsharma-04.workers.dev/hit" defer></script>
 <script>
@@ -1714,9 +1696,17 @@ footer .myo{background:none;border:0;cursor:pointer;font:inherit;font-weight:600
   const santaOpen = () => !!(SR && CHECK_URL && SR.inWindow(SR.istDay()));
   // st: "" not checked · "checking" · "ok" (checked for this code + phone) · "bad" (msg says why)
   const santa = { st: "", code: "", phone: "", level: 0, amount: 0, min: 0, msg: "", retry: false };   // retry: couldn't check (try Apply again)
-  if (SR && !String(form.santa || "").trim()) { try { const g = JSON.parse(localStorage.getItem(SANTA_KEY)); if (isObj(g) && SR.normCode(g.code)) form.santa = SR.normCode(g.code); } catch {} }
+  // The game's saved code { code, amount, min }, unless the buyer removed it or the inbox refused it for good (form.santaOff).
+  const santaSaved = () => { if (!SR) return null; try { const g = JSON.parse(localStorage.getItem(SANTA_KEY)), c = isObj(g) && SR.normCode(g.code);
+    return c && c !== form.santaOff ? { code: c, amount: Number(g.amount) || 0, min: Number(g.min) || 0 } : null; } catch { return null; } };
+  if (SR && form.santaOff && SR.normCode(form.santa) === form.santaOff) form.santa = "";
+  if (SR && !String(form.santa || "").trim()) { const g = santaSaved(); if (g) form.santa = g.code; }
+  // Removed, or refused for good (used, expired, another phone, unknown): never filled in again on this phone.
+  const santaDrop = (code) => { if (!code) return; form.santaOff = code; save();
+    try { const g = JSON.parse(localStorage.getItem(SANTA_KEY)); if (isObj(g) && SR.normCode(g.code) === code) localStorage.removeItem(SANTA_KEY); } catch {} };
+  const SANTA_FINAL = ["used", "expired", "phone", "unknown"];
   const SANTA_WHY = {
-    expired: "This Santa code has expired",
+    expired: "This Santa code has expired.",
     unknown: "We can't find this Santa code. Please check it, it looks like SANTA-7KQ2.",
     phone: "This code was saved with a different mobile number. Use that number in Phone above.",
     used: "This Santa code has already been used.",
@@ -1742,18 +1732,20 @@ footer .myo{background:none;border:0;cursor:pointer;font:inherit;font-weight:600
     if (santa.st === "bad") return `<span class="no">${esc(santa.msg)}</span>`;
     const s = santaNow();
     if (s && s.amount > 0) return `<span class="yes"><b>TADA!</b> ${inr(s.amount)} off applied.</span>`;
-    if (s && s.short > 0) return `<span class="short">Add ${inr(s.short)} more to use your ${inr(s.prize)} off${excludedIn() ? ". Loose squishies and the 7 Pcs Aesthetic Set don't count towards it." : ""}</span>`;
+    if (s && s.short > 0) return `<span class="short">Add ${inr(s.short)} more to use your ${inr(s.prize)} off${excludedIn() ? ". Loose squishies and the 7 Pcs Aesthetic Set don't count towards it" : ""}.</span> <a href="#shop" data-close>Keep shopping</a>`;
     if (s) return `<span class="no">${SANTA_WHY.ceiling}</span>`;
     if (typed && !SR.normCode(typed)) return `<span class="muted">Santa codes look like SANTA-7KQ2.</span>`;
     if (typed && !SR.normPhone(form.phone)) return `<span class="muted">Add your mobile number above: the one you saved the prize with.</span>`;
-    return typed ? `<span class="muted">Tap Apply to use your code.</span>` : `<span class="muted">Won a prize in <a href="/christmas">Santa's Sleigh Run</a>? Enter your code here.</span>`;
+    return typed ? `<span class="muted">Tap Apply to use your code.</span>` : `<span class="muted">Enter the code you won in Santa's Sleigh Run.</span>`;
   }
   const santaOn = () => santa.st === "ok" && (santaNow()?.amount || 0) > 0;
   const santaBtn = () => santa.st === "ok" || (santa.st === "bad" && !santa.retry && String(form.santa || "").trim())
     ? `<button type="button" class="santa-x" id="santaRemove">Remove</button>` : `<button type="button" class="santa-go" id="santaApply">Apply</button>`;
-  const santaHtml = () => !santaOpen() ? "" : `<div class="santa full${santaOn() ? " on" : ""}" id="santaBox">
+  // Collapsed to a quiet text button unless a code is saved, typed or being checked.
+  let santaShown = false;
+  const santaHtml = () => !santaOpen() ? "" : !santaShown && !santa.st && !String(form.santa || "").trim() ? `<button type="button" class="santa-open" id="santaOpen">Have a Santa code?</button>` : `<div class="santa full${santaOn() ? " on" : ""}" id="santaBox">
           <label for="f-santa">Santa code <span class="tag">Christmas game</span></label>
-          <div class="santa-in"><input id="f-santa" name="santa" value="${esc(form.santa || "")}" placeholder="SANTA-7KQ2" maxlength="20" autocomplete="off" autocapitalize="characters" spellcheck="false" aria-describedby="santaMsg">${santaBtn()}</div>
+          <div class="santa-in"><input id="f-santa" name="santa" value="${esc(form.santa || "")}" placeholder="e.g. SANTA-7KQ2" maxlength="20" autocomplete="off" autocapitalize="characters" spellcheck="false" aria-describedby="santaMsg">${santaBtn()}</div>
           <p class="santa-msg" id="santaMsg" aria-live="polite">${santaMsg()}</p>
         </div>`;
   // Refresh the Santa row, the totals and the button without rebuilding the form (keeps focus and typing).
@@ -1787,10 +1779,9 @@ footer .myo{background:none;border:0;cursor:pointer;font:inherit;font-weight:600
       res = await r.json().catch(() => null);
     } catch {}
     if (my !== santaSeq) return;                                  // a newer check (code or phone changed) answers instead
-    if (res && res.ok === true && [1, 2, 3].includes(res.level)) Object.assign(santa, { st: "ok", level: res.level, amount: Number(res.amount) || 0, min: Number(res.min) || 0, msg: "" });
-    else { const retry = !res || !SANTA_WHY[res.reason] || res.reason === "busy"; Object.assign(santa, { st: "bad", msg: SANTA_WHY[res?.reason] || SANTA_WHY.busy, retry }); if (retry) santaTried = ""; }
-    santaRefresh();
-    announce($("#santaMsg")?.textContent || "");
+    if (res && res.ok === true && [1, 2, 3].includes(res.level)) { Object.assign(santa, { st: "ok", level: res.level, amount: Number(res.amount) || 0, min: Number(res.min) || 0, msg: "" }); if (form.santaOff === code) { delete form.santaOff; save(); } }
+    else { const retry = !res || !SANTA_WHY[res.reason] || res.reason === "busy"; Object.assign(santa, { st: "bad", msg: SANTA_WHY[res?.reason] || SANTA_WHY.busy, retry }); if (retry) santaTried = ""; if (SANTA_FINAL.includes(res?.reason)) santaDrop(code); }
+    santaRefresh();   // #santaMsg is a polite live region: it announces the result itself
   }
   // The code or phone changed: a checked code no longer counts until it is checked again (automatically when both look right).
   function santaEdited() {
@@ -1801,7 +1792,8 @@ footer .myo{background:none;border:0;cursor:pointer;font:inherit;font-weight:600
     if (code && phone) santaCheck(true);
   }
   function santaClear() {
-    santaSeq++; santaTried = ""; form.santa = ""; save(); Object.assign(santa, { st: "", code: "", phone: "", msg: "" });
+    santaDrop(santa.code || (SR && SR.normCode(form.santa)) || "");
+    santaSeq++; santaTried = ""; santaShown = true; form.santa = ""; save(); Object.assign(santa, { st: "", code: "", phone: "", msg: "" });
     const i = $("#f-santa"); if (i) i.value = "";
     santaRefresh(); $("#f-santa")?.focus();
   }
@@ -1994,7 +1986,7 @@ footer .myo{background:none;border:0;cursor:pointer;font:inherit;font-weight:600
   // ---------- Drawer: bag and gift-bag detail ----------
   const drawer = $("#drawer"), scrim = $("#scrim");
   let lastFocus = null, lastSel = null, view = {};
-  const behind = () => [$(".skip"), $("#offerbar"), $("#xmasbar"), $(".top"), $("main"), $("footer"), $("#mbar"), $("#wafab")];
+  const behind = () => [$(".skip"), $("#offerbar"), $(".top"), $("main"), $("footer"), $("#mbar"), $("#wafab")];
   const noteSeen = () => { if (view.product) markSeen("p:" + view.product); else if (view.bag) markSeen("b:" + view.bag); };
   // Drawer header: Back on the left, "Your bag" on the right. The title stays for screen readers.
   const backBtn = `<button class="back" data-back><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M15 6l-6 6 6 6"/></svg>Back</button>`;
@@ -2315,7 +2307,7 @@ footer .myo{background:none;border:0;cursor:pointer;font:inherit;font-weight:600
     }
     if (santa.st === "ok" && !santaOpen()) {   // the game ended (31 Dec 23:59 IST) while this tab was open
       santaSeq++; form.santa = ""; save(); Object.assign(santa, { st: "", code: "", phone: "", msg: "" }); renderCart();
-      $("#ferr").textContent = SANTA_WHY.expired + ". Your total is updated: please check it and place your order again."; $("#ferr").hidden = false; $("#placeOrder")?.focus(); return;
+      $("#ferr").textContent = SANTA_WHY.expired + " Your total is updated: please check it and place your order again."; $("#ferr").hidden = false; $("#placeOrder")?.focus(); return;
     }
     if (bagTotal() >= BULK_BAGS) { err.textContent = BULK_MSG + " Send this order on WhatsApp and we'll arrange it."; err.hidden = false; btn.hidden = true; $("#sendWa").className = "btn"; $("#sendWa").focus(); return; }
     const { t, q, off, total } = bill(), id = orderId(), sc = off ? santa.code : "";
@@ -2355,6 +2347,7 @@ footer .myo{background:none;border:0;cursor:pointer;font:inherit;font-weight:600
       const why = couponNo.reason, s2 = why === "short" ? santaNow() : null;
       const msg = s2 && s2.short > 0 ? `Add ${inr(s2.short)} more to use your ${inr(s2.prize)} off` : SANTA_WHY[why] || SANTA_WHY.busy;
       if (why !== "busy") Object.assign(santa, { st: "bad", msg });
+      if (SANTA_FINAL.includes(why)) santaDrop(sc);
       santaRefresh(); btn.disabled = false; btn.textContent = placeLabel();
       err.textContent = `Your order wasn't placed. ${msg}${/[.!?]$/.test(msg) ? "" : "."}${why === "busy" ? "" : " Fix the Santa code, or tap Remove to order without it."}`;
       err.hidden = false;
@@ -2373,6 +2366,7 @@ footer .myo{background:none;border:0;cursor:pointer;font:inherit;font-weight:600
     if (sc) {   // the code now belongs to this order: don't offer it again on this phone
       try { const g = JSON.parse(localStorage.getItem(SANTA_KEY)); if (isObj(g) && SR.normCode(g.code) === sc) localStorage.removeItem(SANTA_KEY); } catch {}
       form.santa = ""; Object.assign(santa, { st: "", code: "", phone: "", msg: "" }); santaTried = "";
+      if (santaOpen()) renderOfferBar();
     }
     sent = true; newOrderIfSent(); save();
     view = { placed: true }; renderAll(); renderDrawer(); $("#drawerBody").scrollTop = 0;
@@ -2628,6 +2622,7 @@ footer .myo{background:none;border:0;cursor:pointer;font:inherit;font-weight:600
     if (e.target.closest("#placeOrder")) placeOrder(e.target.closest("#placeOrder"));
     if (e.target.closest("#santaApply")) { santaTried = ""; santaCheck(false); }
     if (e.target.closest("#santaRemove")) santaClear();
+    if (e.target.closest("#santaOpen")) { santaShown = true; const o = $("#santaOpen"), tmp = document.createElement("div"); tmp.innerHTML = santaHtml(); o.replaceWith(tmp.firstElementChild); $("#f-santa").focus(); }
     if (e.target.closest("#payNow") && shown) payOnline(shown, e.target.closest("#payNow"));
     const pb = e.target.closest("[data-pay-id]"); if (pb) { const o = myOrders.find((x) => x.id === pb.dataset.payId); if (o) payOnline(o, pb, pb.closest(".ocard")?.querySelector(".err")); }
     if (e.target.closest("[data-back]")) {
@@ -2791,6 +2786,17 @@ footer .myo{background:none;border:0;cursor:pointer;font:inherit;font-weight:600
   function renderOfferBar() {
     const o = OFFERS.slice().sort((a, b) => b.pct - a.pct)[0], bar = $("#offerbar");
     clearInterval(obTimer);
+    // Santa's Sleigh Run (20–31 Dec): one bar, not two. A buyer holding a saved Santa code sees it is ready; everyone
+    // else gets the link to the game. With no offer running, the bar is just the game.
+    const sv = santaOpen() ? santaSaved() : null;
+    const game = !santaOpen() ? "" : sv ? `<span class="ob-game" id="obSanta">Your Santa code <b>${esc(sv.code)}</b> is ready at checkout<span class="ob-terms">${sv.amount && sv.min ? `: ${inr(sv.amount)} off orders of ${inr(sv.min)}+` : ""}</span>.</span>`
+      : `<a class="ob-game" href="/christmas">Play Santa's Sleigh&nbsp;Run&nbsp;<span aria-hidden="true">→</span></a>`;
+    const gameLabel = !santaOpen() ? "" : sv ? `. Your Santa code ${sv.code} is ready at checkout` : ". Play Santa's Sleigh Run, our Christmas game";
+    if (!o && game) {
+      bar.innerHTML = `<span class="ob-txt"><span class="ob-name">Santa's Sleigh Run</span><span class="ob-sub">${sv ? "" : "Play our Christmas game and win money off your order."}</span>${sv ? game : ""}</span>
+      ${sv ? `<a class="ob-cta" href="#bags">Shop gift bags <span aria-hidden="true">→</span></a>` : `<a class="ob-cta" href="/christmas">Play <span aria-hidden="true">→</span></a>`}`;
+      bar.setAttribute("aria-label", "Christmas" + gameLabel); bar.hidden = false; return;
+    }
     if (!o) { bar.hidden = true; return; }
     const ends = new Date(o.to + "T23:59:59+05:30"), what = o.scope === "bags" ? "on gift bags" : o.scope === "items" ? "on single items" : "on everything";
     const left = () => {
@@ -2801,9 +2807,9 @@ footer .myo{background:none;border:0;cursor:pointer;font:inherit;font-weight:600
     const target = o.scope === "items" ? "#shop" : "#bags";
     bar.innerHTML = `<span class="ob-spark" aria-hidden="true">✦</span><span class="ob-spark" aria-hidden="true">✦</span><span class="ob-spark" aria-hidden="true">✦</span>
       <span class="ob-pct" aria-hidden="true">${o.pct}%<small>OFF</small></span>
-      <span class="ob-txt"><span class="ob-name">${esc(o.name)}</span><span class="ob-sub">${o.pct}% off ${what} <span class="ob-time" id="obTime">${left()}</span>${OFFERS.length > 1 ? ` · +${OFFERS.length - 1} more offer${OFFERS.length > 2 ? "s" : ""}` : ""}</span></span>
+      <span class="ob-txt"><span class="ob-name">${esc(o.name)}</span><span class="ob-sub">${o.pct}% off ${what} <span class="ob-time" id="obTime">${left()}</span>${OFFERS.length > 1 ? ` · +${OFFERS.length - 1} more offer${OFFERS.length > 2 ? "s" : ""}` : ""}</span>${game}</span>
       <a class="ob-cta" href="${target}">Shop the sale <span aria-hidden="true">→</span></a>`;
-    bar.setAttribute("aria-label", `${o.name}: ${o.pct}% off ${what}, ${left()}`);
+    bar.setAttribute("aria-label", `${o.name}: ${o.pct}% off ${what}, ${left()}${gameLabel}`);
     bar.hidden = false;
     obTimer = setInterval(() => { if (ends - Date.now() <= 0) { applyDiscounts(); keep(renderAll); return; } const t = $("#obTime"); if (t) t.textContent = left(); }, 30000);
   }
@@ -2889,12 +2895,8 @@ footer .myo{background:none;border:0;cursor:pointer;font:inherit;font-weight:600
       const y = $("#drawerBody").scrollTop; renderDrawer(true); $("#drawerBody").scrollTop = y;
     }
   }
-  // Christmas banner (Santa's Sleigh Run) inside the game window only; hidden for the rest of the visit once closed.
-  { const bar = $("#xmasbar"); let x = false; try { x = sessionStorage.getItem("tb-xmas-bar") === "x"; } catch {}
-    if (bar && santaOpen() && !x) {
-      bar.hidden = false;
-      $("#xmasX").addEventListener("click", () => { bar.hidden = true; try { sessionStorage.setItem("tb-xmas-bar", "x"); } catch {} $(".top .wm")?.focus(); });
-    } }
+  // Santa's Sleigh Run (20–31 Dec): the offer bar carries the game link, or the buyer's saved code (renderOfferBar).
+  if (santaOpen()) { renderOfferBar(); if (/(^|&)santa=1(&|$)/.test(location.search.slice(1))) history.replaceState(null, "", location.pathname + location.hash); }
   const returning = !!(Object.keys(cart).length || myOrders.length || favs.length || seenList.length);
   // Phone menu row: fade the right edge only while more links are off screen.
   { const nav = $(".top nav"), fade = () => nav.classList.toggle("more", nav.scrollLeft + nav.clientWidth < nav.scrollWidth - 4);

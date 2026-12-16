@@ -61,7 +61,79 @@ test('no sideways scroll at 320 px (start, play, prize)', { skip }, async () => 
   await page.evaluate(() => window.__sleigh.forceWin());
   await page.waitForSelector('#screen-win:not([hidden])');
   assert.equal(await wide(), 0, 'prize');
+  // Levels 2 and 3 have hearts in the HUD: still no sideways scroll, and Pause fully on screen.
+  await page.evaluate(() => { localStorage.setItem('tb_santa_progress', '2'); sessionStorage.clear(); });
+  for (const lv of [2, 3]) {
+    await page.reload();
+    await page.waitForSelector('[data-left="1"]:not([hidden])');
+    await page.locator(`[data-play="${lv}"]`).click();
+    await page.waitForSelector('#hud-lives:not([hidden]) svg');
+    assert.equal(await wide(), 0, 'play L' + lv);
+    const r = await page.locator('#pause-btn').evaluate((el) => el.getBoundingClientRect().right);
+    assert.ok(r <= 320, `Pause right edge ${r}`);
+  }
   await context.close();
+});
+
+test('keyboard focus follows every screen change (play, pause, resume, win, lose, back to levels)', { skip }, async () => {
+  const { page, context } = await open();
+  const at = () => page.evaluate(() => document.activeElement.id || document.activeElement.tagName);
+  await page.waitForSelector('[data-play="1"]');
+  await page.locator('[data-play="1"]').focus();
+  await page.keyboard.press('Enter');
+  await page.waitForSelector('#screen-play:not([hidden])');
+  assert.equal(await at(), 'game');
+  await page.waitForFunction(() => window.__sleigh.game() && window.__sleigh.game().isRunning());
+  await page.keyboard.press('Escape');
+  assert.equal(await at(), 'resume-btn');
+  await page.keyboard.press('Tab'); assert.equal(await at(), 'quit-btn');
+  await page.keyboard.press('Tab'); assert.equal(await at(), 'resume-btn', 'Tab stays in the pause card');
+  await page.keyboard.press('Enter');
+  assert.equal(await at(), 'pause-btn');
+  await page.evaluate(() => window.__sleigh.forceWin());
+  await page.waitForSelector('#screen-win:not([hidden])');
+  assert.equal(await at(), 'prize-title');
+  await page.locator('#next-level').click();
+  await page.waitForFunction(() => window.__sleigh.game() && window.__sleigh.game().isRunning());
+  await page.evaluate(() => window.__sleigh.game().destroy());
+  await page.locator('#pause-btn').click();
+  await page.evaluate(() => { document.getElementById('quit-btn').click(); });
+  await page.waitForSelector('#screen-start:not([hidden])');
+  assert.equal(await at(), 'title');
+  await context.close();
+});
+
+test('prize card: "Playing on gives up this ₹50 prize."; Play next level drops the ticket, so a reload does not offer it again', { skip }, async () => {
+  const { page, context } = await winL1();
+  assert.equal(await page.locator('#prize-forgo').textContent(), 'Playing on gives up this ₹50 prize.');
+  assert.ok(await page.locator('#prize-forgo').isVisible());
+  await page.locator('#next-level').click();
+  await page.waitForSelector('#screen-play:not([hidden])');
+  assert.equal(await page.evaluate(() => sessionStorage.getItem('tb_santa_ticket')), null);
+  await page.reload();
+  await page.waitForSelector('#screen-start:not([hidden])');
+  assert.ok(await page.locator('#screen-win').isHidden());
+  await context.close();
+});
+
+test('primary buttons: navy text on orange (≥ 4.5:1), solid focus ring (≥ 3:1), light and dark', { skip }, async () => {
+  for (const scheme of ['light', 'dark']) {
+    const { page, context } = await open({ scheme });
+    await page.waitForSelector('[data-play="1"]');
+    const m = await page.evaluate(() => {
+      const rgb = (c) => c.match(/\d+(\.\d+)?/g).slice(0, 3).map(Number);
+      const lum = (c) => { const [r, g, b] = rgb(c).map((v) => { v /= 255; return v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; }); return 0.2126 * r + 0.7152 * g + 0.0722 * b; };
+      const ratio = (a, b) => { const x = lum(a), y = lum(b); return (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05); };
+      const b = document.querySelector('[data-play="1"]'); b.focus();
+      const cs = getComputedStyle(b), bg = getComputedStyle(document.body).backgroundColor;
+      const left = document.querySelector('.left'), card = getComputedStyle(left.closest('.card')).backgroundColor;
+      return { text: ratio(cs.color, cs.backgroundColor), ring: ratio(cs.outlineColor, bg), ringW: parseFloat(cs.outlineWidth), left: ratio(getComputedStyle(left).color, card) };
+    });
+    assert.ok(m.text >= 4.5, `${scheme} button text ${m.text}`);
+    assert.ok(m.ring >= 3 && m.ringW >= 3, `${scheme} focus ring ${m.ring}`);
+    assert.ok(m.left >= 4.5, `${scheme} prizes-left text ${m.left}`);
+    await context.close();
+  }
 });
 
 test('start screen shows prizes left from /game/status', { skip }, async () => {
@@ -284,7 +356,8 @@ test('claim fails with 500, then Try again saves the prize without replaying (ti
   await page.locator('#gate-phone').fill('098765-43210');
   await page.locator('#gate-go').click();
   await page.waitForFunction(() => document.getElementById('gate-err').textContent.includes("Couldn't save your prize"));
-  assert.equal(await page.locator('#gate-err').textContent(), "Couldn't save your prize. Try again");
+  assert.equal(await page.locator('#gate-err').textContent(), "Couldn't save your prize. Check your connection and tap Try again.");
+  assert.equal(await page.evaluate(() => document.activeElement.id), 'gate-go', 'focus stays on the button, not <body>');
   assert.equal(await page.locator('#gate-go').textContent(), 'Try again');
   assert.equal(await page.evaluate(() => JSON.parse(sessionStorage.getItem('tb_santa_ticket')).ticket), 'ticket-1');
   assert.equal(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth), 0, 'no sideways scroll at 320 px');

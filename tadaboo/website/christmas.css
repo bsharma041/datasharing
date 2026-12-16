@@ -1,6 +1,6 @@
 /* Santa's Sleigh Run. Style: xmas-2026/game/STYLE.md (chunky 3D buttons, 12px radius, Fredoka labels). */
 :root {
-  --g-action: #FF6B2C; --g-action-text: #E5501A; --g-action-lip: #C94E1A;
+  --g-action: #FF6B2C; --g-action-text: #B83A0A; --g-action-lip: #C94E1A;
   --g-win: #FFC63A; --g-win-lip: #D9A21F;
   --g-canvas: #FFF8F0; --g-ink: #23264A; --g-muted: #6B6E8A; --g-line: #E3DCD2;
   --g-card: #FFF8F0; --g-2: #FFF8F0;
@@ -14,7 +14,7 @@
 html { -webkit-text-size-adjust: 100%; }
 body {
   margin: 0; background: var(--g-canvas); color: var(--g-ink); overflow-x: hidden;
-  font: var(--body-w) 17px/1.41 "Quicksand", "Figtree", system-ui, sans-serif;
+  font: var(--body-w) 17px/1.41 "Figtree", system-ui, sans-serif;
 }
 [hidden] { display: none !important; }
 a { color: var(--g-action-text); font-weight: 700; }
@@ -53,11 +53,13 @@ main { max-width: 1120px; margin: 0 auto; padding: 0 16px; }
   transition: transform 80ms ease, border-bottom-width 80ms ease; -webkit-tap-highlight-color: transparent;
 }
 .btn:active:not(:disabled) { transform: translateY(4px); border-bottom-width: 0; margin-bottom: 4px; }
-.btn:focus-visible, .pill-btn:focus-visible, .toplink:focus-visible { outline: 3px solid rgba(255, 107, 44, .55); outline-offset: 2px; }
-.btn-go { background: var(--g-action); color: #FFFFFF; border-bottom-color: var(--g-action-lip); }
+/* Focus ring: solid ink (navy on light, cream on dark), drawn outside the button so it shows on any fill. */
+.btn:focus-visible, .pill-btn:focus-visible, .toplink:focus-visible, a:focus-visible, .wm:focus-visible { outline: 3px solid var(--g-ink); outline-offset: 3px; }
+[tabindex="-1"]:focus { outline: none; }
+.btn-go { background: var(--g-action); color: #23264A; border-bottom-color: var(--g-action-lip); }
 .btn-win { background: var(--g-win); color: #23264A; border-bottom-color: var(--g-win-lip); }
 .btn-2 { background: var(--g-2); color: var(--g-ink); border: 2px solid var(--g-line); border-bottom: 4px solid var(--g-line); }
-.btn:disabled { cursor: default; opacity: .75; }
+.btn:disabled, .btn[aria-disabled="true"] { cursor: default; opacity: .75; }
 .actions { display: flex; flex-wrap: wrap; gap: 12px; margin-top: 20px; }
 .center .actions { justify-content: center; }
 @media (max-width: 600px) { .actions .btn { width: 100%; } }
@@ -81,7 +83,8 @@ main { max-width: 1120px; margin: 0 auto; padding: 0 16px; }
 .chip { align-self: flex-start; margin: 0; background: var(--g-win); color: #23264A; border-radius: 999px; padding: 8px 12px; letter-spacing: .02em; }
 .left { margin: 0; color: var(--g-action-text); font-size: 13px; }
 .left.out { color: var(--g-muted); }
-.level.locked { opacity: .8; }
+/* Locked: only the number badge and the button look switched off; the words keep full contrast. */
+.level.locked .btn:disabled { opacity: 1; color: var(--g-muted); }
 .level.locked .lv-num { background: var(--g-line); border-bottom-color: var(--g-muted); color: var(--g-muted); }
 .how p { margin: 0 0 8px; }
 .how h2 { margin-bottom: 10px; }
@@ -98,7 +101,8 @@ main { max-width: 1120px; margin: 0 auto; padding: 0 16px; }
 .bump { animation: bump 160ms ease-out; }
 @keyframes bump { 50% { transform: scale(1.15); } }
 .stage { position: relative; margin: 0 auto; width: 100%; max-width: 1100px; aspect-ratio: 16 / 9; max-height: calc(100svh - 150px); min-height: 300px; border-radius: 12px; overflow: hidden; background: #161838; border: 2px solid var(--g-line); }
-@media (max-width: 600px) { .stage { aspect-ratio: 1 / 1; max-height: calc(100svh - 140px); } }
+/* Phones: a taller stage (3:4) so gifts and the sleigh are bigger; the footer steps aside while playing. */
+@media (max-width: 600px) { .stage { aspect-ratio: 3 / 4; max-height: calc(100svh - 140px); } body.playing .foot { display: none; } }
 #game { display: block; width: 100%; height: 100%; touch-action: none; cursor: ns-resize; }
 .overlay { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px; background: rgba(22, 24, 56, .55); text-align: center; padding: 16px; }
 .count { font-size: 96px; line-height: 1; color: var(--g-win); }
@@ -150,7 +154,7 @@ main { max-width: 1120px; margin: 0 auto; padding: 0 16px; }
   background: var(--g-win); color: #23264A; font: 700 36px/1 "Fredoka", system-ui, sans-serif; letter-spacing: .06em;
   user-select: all; -webkit-user-select: all; animation: pop 420ms cubic-bezier(.34, 1.56, .64, 1);
 }
-.santa-code:focus-visible, .claim-msg:focus-visible { outline: 3px solid rgba(255, 107, 44, .55); outline-offset: 3px; }
+.santa-code:focus-visible, .claim-msg:focus-visible { outline: 3px solid var(--g-ink); outline-offset: 3px; }
 .santa-code:focus:not(:focus-visible), .claim-msg:focus:not(:focus-visible) { outline: none; }
 .won-terms { margin: 0; }
 .won .actions { justify-content: center; margin-top: 16px; }
@@ -186,3 +190,11 @@ main { max-width: 1120px; margin: 0 auto; padding: 0 16px; }
   .pill-btn { width: 44px; padding: 0; flex: none; }
 }
 @media (max-width: 480px) { .gift-row { gap: 8px; } .gift-row img { width: 48px; height: 48px; } }
+@media (max-width: 360px) {
+  .hud { gap: 4px; }
+  .pill { padding: 0 8px; }
+  .pill-time .ico, .pill-time .unit { display: none; }
+  .pill-lives .heart { width: 14px; height: 14px; }
+}
+.prize-forgo { margin: 10px 0 0; font-size: 15px; }
+.prize.claimed .amount { display: none; }

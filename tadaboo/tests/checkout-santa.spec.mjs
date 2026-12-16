@@ -21,10 +21,11 @@ const { server, base } = skip ? {} : await serve();
 let browser;
 
 async function open({ size = { width: 1280, height: 800 }, now = IN, scheme = 'light', cart = { 'b:hamper-boys': 1 }, form = FORM,
-  prize = PRIZE, check, order, noRules = false } = {}) {
+  prize = PRIZE, check, order, noRules = false, path = '' } = {}) {
   browser ||= await chromium.launch({ channel: process.env.CHROME_CHANNEL ?? 'chrome' });
   const context = await browser.newContext({ viewport: size, colorScheme: scheme });
   await context.addInitScript(({ cart, form, prize }) => {
+    if (cart === null) return;
     if (sessionStorage.getItem('seeded')) return;
     sessionStorage.setItem('seeded', '1');
     localStorage.setItem('tadaboo-bag-v1', JSON.stringify(cart));
@@ -37,7 +38,7 @@ async function open({ size = { width: 1280, height: 800 }, now = IN, scheme = 'l
   page.on('pageerror', (e) => errors.push(String(e)));
   page.on('console', (m) => { if (m.type() === 'error' && !/Failed to load resource/.test(m.text())) errors.push(m.text()); });
   await page.route('**/stock.json', (r) => r.fulfill({ json: STOCK }));
-  if (noRules) await page.route('**/santa-rules.js', (r) => r.abort());
+  if (noRules) await page.route('**/santa-rules.js*', (r) => r.abort());
   await page.route(WORKER + '/**', async (r) => {
     const u = new URL(r.request().url()), body = r.request().postData();
     calls.push({ path: u.pathname, body: body ? JSON.parse(body) : null });
@@ -47,7 +48,7 @@ async function open({ size = { width: 1280, height: 800 }, now = IN, scheme = 'l
     return r.fulfill({ status: 404, json: {} });
   });
   await page.route(/^https:\/\/(checkout\.razorpay\.com|cdn\.websitepublisher\.ai)\//, (r) => r.abort());
-  await page.goto(base);
+  await page.goto(base + path);
   await page.waitForFunction(() => document.querySelector('#fromPrice b')?.textContent.includes('₹'));
   return { page, context, errors, calls };
 }
@@ -152,7 +153,7 @@ test('expired code: "This Santa code has expired"', { skip }, async () => {
   const { page, context } = await open({ check: (r) => r.fulfill({ json: { ok: false, reason: 'expired' } }) });
   await openBag(page);
   await page.waitForFunction(() => /expired/.test(document.querySelector('#santaMsg')?.textContent || ''));
-  assert.equal(flat(await page.locator('#santaMsg').textContent()), 'This Santa code has expired');
+  assert.equal(flat(await page.locator('#santaMsg').textContent()), 'This Santa code has expired.');
   assert.equal(await page.locator('.santa-r').count(), 0);
   await context.close();
 });
@@ -161,7 +162,11 @@ test('typed code: normalised, Apply checks it; wrong phone and network failure e
   let n = 0;
   const { page, context, calls } = await open({ prize: null, check: (r) => (++n === 1 ? r.fulfill({ json: { ok: false, reason: 'phone' } }) : n === 2 ? r.abort() : r.fulfill({ json: { ok: true, level: 1, amount: 50, min: 499 } })) });
   await openBag(page);
-  assert.match(flat(await page.locator('#santaMsg').textContent()), /Santa's Sleigh Run/);
+  // No saved code: the row is a quiet text button, with no link out of the checkout.
+  assert.equal(await page.locator('#santaBox').count(), 0);
+  await page.locator('#santaOpen').click();
+  assert.equal(await page.evaluate(() => document.activeElement.id), 'f-santa');
+  assert.equal(await page.locator('#santaBox a[href="/christmas"]').count(), 0);
   await page.locator('#f-santa').fill('santa 7kq2');
   await page.waitForFunction(() => /different mobile number/.test(document.querySelector('#santaMsg')?.textContent || ''));
   assert.equal(calls.filter((c) => c.path === '/game/check')[0].body.code, 'SANTA-7KQ2');
@@ -192,23 +197,77 @@ test('no Santa row outside 20–31 Dec, and checkout still works if santa-rules.
   await context.close();
 });
 
-test('home banner links /christmas only inside the game window; closable; no sideways scroll at 320 px', { skip }, async () => {
+test('home: one top bar with the 10% offer and the game link, only inside the window; no sideways scroll at 320 px', { skip }, async () => {
   const { page, context, errors } = await open({ size: { width: 320, height: 640 }, cart: {}, prize: null });
-  assert.equal(await page.locator('#xmasbar').isVisible(), true);
-  assert.equal(await page.locator('#xmasbar a').getAttribute('href'), '/christmas');
-  assert.match(flat(await page.locator('#xmasbar').textContent()), /Santa's Sleigh Run/);
+  await page.waitForSelector('#offerbar:not([hidden]) .ob-pct');
+  const bar = flat(await page.locator('#offerbar').innerText());
+  assert.match(bar, /Christmas 10%/); assert.match(bar, /Play Santa's Sleigh Run/);
+  assert.equal(await page.locator('#offerbar a.ob-game').getAttribute('href'), '/christmas');
+  assert.equal(await page.locator('.offerbar, .xmasbar').count(), 1, 'one bar, not two');
   assert.equal(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth), 0);
-  await page.locator('#xmasX').click();
-  assert.equal(await page.locator('#xmasbar').isVisible(), false);
-  await page.reload();
-  assert.equal(await page.locator('#xmasbar').isVisible(), false, 'stays closed for this visit');
   assert.deepEqual(errors, []);
   await context.close();
   for (const now of [BEFORE, AFTER]) {
     const o = await open({ now, cart: {}, prize: null });
-    assert.equal(await o.page.locator('#xmasbar').isVisible(), false, now);
+    await o.page.waitForTimeout(200);
+    assert.equal(await o.page.locator('#offerbar .ob-game').count(), 0, now);
     await o.context.close();
   }
+});
+
+test('winner arriving from the game (?santa=1): the bar says the code is ready instead of "Play"', { skip }, async () => {
+  const { page, context } = await open({ cart: {}, path: '?santa=1' });
+  await page.waitForSelector('#obSanta');
+  assert.match(flat(await page.locator('#obSanta').innerText()), /^Your Santa code SANTA-7KQ2 is ready at checkout: ₹100 off orders of ₹799\+\.$/);
+  assert.equal(await page.locator('#offerbar a.ob-game').count(), 0);
+  assert.equal(new URL(page.url()).search, '', 'the ?santa=1 is tidied away');
+  await context.close();
+});
+
+test('Remove, or a final refusal, forgets the saved code: not filled in again after reload, Place order works', { skip }, async () => {
+  for (const how of ['remove', 'used']) {
+    const { page, context, calls } = await open(how === 'used' ? { check: (r) => r.fulfill({ json: { ok: false, reason: 'used' } }) } : {});
+    await openBag(page);
+    if (how === 'remove') { await page.waitForSelector('.santa-r'); await page.locator('#santaRemove').click(); }
+    else await page.waitForFunction(() => /already been used/.test(document.querySelector('#santaMsg')?.textContent || ''));
+    assert.equal(await page.evaluate(() => localStorage.getItem('tb-santa')), null, how);
+    await page.reload();
+    await page.waitForFunction(() => document.querySelector('#fromPrice b')?.textContent.includes('₹'));
+    await openBag(page);
+    assert.equal(await page.locator('#santaBox').count(), 0, how + ': collapsed, nothing filled in');
+    assert.ok(await page.locator('#santaOpen').isVisible());
+    await page.locator('#placeOrder').click();
+    await page.waitForFunction(() => !document.querySelector('#oform'));
+    assert.equal(orders(calls).at(-1).body.fields.coupon, undefined, how);
+    await context.close();
+  }
+});
+
+test('order inbox: "short" refusal explains the minimum; "busy" keeps the code applied', { skip }, async () => {
+  for (const reason of ['short', 'busy']) {
+    const { page, context } = await open({ order: (r) => r.fulfill({ status: reason === 'busy' ? 503 : 422, json: { success: false, error: 'coupon', reason, ...(reason === 'short' ? { short: 50 } : {}) } }) });
+    await openBag(page);
+    await page.waitForSelector('.santa-r');
+    await page.locator('#placeOrder').click();
+    await page.waitForSelector('#ferr:not([hidden])');
+    const err = flat(await page.locator('#ferr').innerText());
+    if (reason === 'busy') { assert.match(err, /couldn't check your Santa code just now/); assert.equal(await page.locator('.santa-r').count(), 1); }
+    else { assert.match(err, /Your order wasn't placed\./); assert.equal(await page.locator('.santa-r').count(), 0); }
+    await context.close();
+  }
+});
+
+test('window ends while the tab is open: the code is dropped at Place order with "This Santa code has expired."', { skip }, async () => {
+  const { page, context, calls } = await open({ now: '2026-12-31T23:59:00+05:30' });
+  await openBag(page);
+  await page.waitForSelector('.santa-r');
+  await page.clock.setFixedTime(new Date(AFTER));
+  await page.locator('#placeOrder').click();
+  await page.waitForSelector('#ferr:not([hidden])');
+  assert.match(flat(await page.locator('#ferr').innerText()), /^This Santa code has expired\. Your total is updated/);
+  assert.equal(orders(calls).length, 0);
+  assert.match(await totals(page), /Total ₹998/);
+  await context.close();
 });
 
 test('review screenshots', { skip: skip || !process.env.SHOTS }, async () => {
@@ -226,6 +285,8 @@ test('review screenshots', { skip: skip || !process.env.SHOTS }, async () => {
     await shot('checkout-applied', {}, (p) => toSanta(p, '.santa-r'));
     await shot('checkout-short', { cart: { 'p:activity-set': 2, 'p:chocolate-squishy': 1 } }, (p) => toSanta(p, '#santaMsg .short'));
     await shot('checkout-error', { check: (r) => r.fulfill({ json: { ok: false, reason: 'expired' } }) }, (p) => toSanta(p, '#santaMsg .no'));
-    await shot('banner', { cart: {}, prize: null }, async () => {});
+    await shot('banner', { cart: {}, prize: null }, (p) => p.waitForSelector('#offerbar .ob-game'));
+    await shot('banner-saved', { cart: {}, path: '?santa=1' }, (p) => p.waitForSelector('#obSanta'));
+    await shot('checkout-collapsed', { prize: null }, async (p) => { await openBag(p); await p.locator('#santaOpen').evaluate((el) => el.scrollIntoView({ block: 'center' })); });
   }
 });

@@ -320,7 +320,7 @@
       // wind warning arrows
       var wv = s.wind.warn || s.wind.f;
       if (cfg.wind && wv) {
-        c.globalAlpha = s.wind.warn ? 0.55 + 0.45 * Math.sin(s.t / 60) : 0.5;
+        c.globalAlpha = s.wind.warn ? (reduced ? 0.8 : 0.55 + 0.45 * Math.sin(s.t / 60)) : 0.5;
         c.strokeStyle = '#FFF8F0'; c.lineWidth = 1.6; c.lineCap = 'round';
         var dir = wv > 0 ? 1 : -1, ax = W * 0.5;
         for (var m = -1; m <= 1; m++) {
@@ -403,9 +403,14 @@
   var status = null, giftList = [], giftImgs = [], sprites = {}, game = null, run = null;
   var rupee = function (n) { return '₹' + Number(n).toLocaleString('en-IN'); };
 
+  // Each screen change moves keyboard focus to the new screen (its heading, or the game itself), never to <body>
+  // or a hidden element. Later steps (claim code, messages) may move it on again.
+  var FOCUS = { 'screen-start': 'title', 'screen-play': 'game', 'screen-win': 'prize-title', 'screen-lose': 'lose-title', 'screen-closed': 'closed-title' };
   function show(id) {
     screens.forEach(function (s) { $(s).hidden = s !== id; });
+    document.body.classList.toggle('playing', id === 'screen-play');
     window.scrollTo(0, 0);
+    var f = $(FOCUS[id]); if (f) f.focus({ preventScroll: true });
   }
   function say(t) { $('live').textContent = t; }
   function store(k, v) { try { if (v == null) sessionStorage.removeItem(k); else sessionStorage.setItem(k, v); } catch (_) { /* private mode */ } }
@@ -600,6 +605,10 @@
     $('claim').hidden = !ok;
     $('retry-clear').hidden = how !== 'retry';
     $('next-level').hidden = n >= 3;
+    // DESIGN.md: moving on gives up the smaller prize (one prize per phone). Said plainly under the button.
+    $('prize-forgo').textContent = 'Playing on gives up this ' + rupee(l.amount) + ' prize.';
+    $('prize-forgo').hidden = !(ok && n < 3);
+    card.classList.remove('claimed');
     $('win-levels').hidden = !(n >= 3 || how === 'offline' || how === 'nostart' || how === 'nocount');
     $('claim-slot').hidden = true;
     $('claim-slot').textContent = '';
@@ -611,7 +620,7 @@
 
   // ---- confetti (≤ 40 pieces, 900 ms) ----
   function confetti() {
-    var box = $('confetti'), colors = ['#FFC63A', '#FF6B2C', '#FFF8F0', '#D9A21F'];
+    var box = $('confetti'), colors = ['#FFC63A', '#FF6B2C', '#23264A', '#D9A21F'];
     box.textContent = '';
     for (var i = 0; i < 36; i++) {
       var p = document.createElement('i');
@@ -634,14 +643,21 @@
     $('claim-slot').hidden = false;
   });
   $('retry-clear').addEventListener('click', function () { if (run) claimTicket(run); });
-  $('next-level').addEventListener('click', function () { play(Math.min(3, Number($('prize').dataset.level) + 1)); });
+  // Playing on gives up an unclaimed prize: its ticket goes, so a reload doesn't offer it again.
+  $('next-level').addEventListener('click', function () { store(TICKET_KEY, null); play(Math.min(3, Number($('prize').dataset.level) + 1)); });
   function toLevels() { if (game) { game.destroy(); game = null; } run = null; if (guard()) { renderLevels(); show('screen-start'); } }
   $('win-levels').addEventListener('click', toLevels);
   $('lose-levels').addEventListener('click', toLevels);
   $('quit-btn').addEventListener('click', toLevels);
   $('again-btn').addEventListener('click', function () { play(run ? run.level : 1); });
-  function pause() { if (game && game.isRunning()) { game.pause(); $('paused').hidden = false; } }
-  function resume() { if (!guard()) return; $('paused').hidden = true; if (game) game.resume(); }
+  function pause() { if (game && game.isRunning()) { game.pause(); $('paused').hidden = false; $('resume-btn').focus(); } }
+  function resume() { if (!guard()) return; $('paused').hidden = true; if (game) game.resume(); $('pause-btn').focus(); }
+  // While paused, Tab stays inside the pause card (Keep flying ↔ All levels).
+  $('paused').addEventListener('keydown', function (e) {
+    if (e.key !== 'Tab') return;
+    var a = $('resume-btn'), b = $('quit-btn');
+    if (e.shiftKey ? document.activeElement === a : document.activeElement === b) { e.preventDefault(); (e.shiftKey ? b : a).focus(); }
+  });
   $('pause-btn').addEventListener('click', pause);
   $('resume-btn').addEventListener('click', resume);
   document.addEventListener('visibilitychange', function () { if (document.hidden) pause(); });
@@ -703,17 +719,18 @@
     input.addEventListener('input', function () { if (input.getAttribute('aria-invalid')) { input.removeAttribute('aria-invalid'); err.textContent = ''; } });
     form.addEventListener('submit', function (e) {
       e.preventDefault();
-      if (go.disabled) return;
+      if (go.getAttribute('aria-disabled') === 'true') return;
       if (!guard()) return;
       var phone = R.normPhone(input.value);
       if (!phone) return fail(BAD_PHONE);
       err.textContent = '';
       input.removeAttribute('aria-invalid');
-      go.disabled = true; form.setAttribute('aria-busy', 'true'); go.textContent = 'Saving…';
-      var settle = function () { go.disabled = false; form.removeAttribute('aria-busy'); };
+      // aria-disabled, not disabled: a disabled button drops keyboard focus to <body>.
+      go.setAttribute('aria-disabled', 'true'); form.setAttribute('aria-busy', 'true'); go.textContent = 'Saving…';
+      var settle = function () { go.removeAttribute('aria-disabled'); form.removeAttribute('aria-busy'); };
       // A failed try may still have saved the code (reply lost): the retry then comes back existing:true for this
       // same win, and is shown as a normal success. Kept on the stored ticket so it survives a reload too.
-      var retry = function () { markTried(ticket); settle(); go.textContent = 'Try again'; err.textContent = "Couldn't save your prize. Try again"; };
+      var retry = function () { markTried(ticket); settle(); go.textContent = 'Try again'; err.textContent = "Couldn't save your prize. Check your connection and tap Try again."; go.focus(); };
       api('/game/claim', { ticket: ticket, phone: phone }).then(function (r) {
         phone = null;
         var b = r.body || {};
@@ -746,6 +763,7 @@
     var p = el('p', { id: 'claim-msg', class: 'claim-msg', tabindex: '-1' }, msg);
     slot.appendChild(p);
     $('prize-copy').hidden = true;
+    $('prize-forgo').hidden = true;
     $('next-level').hidden = level >= 3;
     $('win-levels').hidden = !(level >= 3 || again);
     p.focus();
@@ -773,6 +791,8 @@
     slot.appendChild(box);
     $('prize-copy').textContent = Number($('prize').dataset.level) < 3 ? 'Your prize is saved. Play on just for fun!' : 'Your prize is saved. TADA!';
     $('prize-one').hidden = false;
+    $('prize-forgo').hidden = true;                // the prize is saved: playing on gives nothing up
+    $('prize').classList.add('claimed');            // the code is now the one big yellow thing on the card
     copy.addEventListener('click', function () { copyText(b.code, copy); });
     code.focus();
     say((other ? 'This number already has a prize: ' : 'Your Santa code is ') + b.code.split('').join(' '));
