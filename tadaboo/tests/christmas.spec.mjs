@@ -195,6 +195,7 @@ test('tab left open past 31 Dec 23:59 IST: the next action shows the closed stat
   assert.equal(await page.locator('#closed-title').textContent(), 'See you next Christmas');
   assert.ok(await page.locator('#claim-slot').evaluate((el) => el.hidden), 'no claim gate after the end');
   // Play from a fresh load just before the end, then the clock passes the end: Play → closed, no /game/start.
+  await page.evaluate(() => sessionStorage.clear());                  // else the unclaimed win comes back on load
   await page.goto(page.url());
   await page.evaluate(() => window.__sleigh.setNow('2026-12-31T23:59:00+05:30'));
   await page.waitForSelector('#screen-start:not([hidden])');
@@ -247,7 +248,7 @@ test('claim: grown-up gate, bad number rejected inline, +91 number accepted, cod
   // 12345 → inline error, nothing sent.
   await page.locator('#gate-phone').fill('12345');
   await page.locator('#gate-go').click();
-  assert.match(await page.locator('#gate-err').textContent(), /10-digit mobile number/);
+  assert.equal(await page.locator('#gate-err').textContent(), 'Please enter an Indian mobile number (10 digits, starting with 6, 7, 8 or 9), like 98765 43210.');
   assert.equal(await page.locator('#gate-phone').getAttribute('aria-invalid'), 'true');
   assert.equal(claims(calls).length, 0);
   // +91 98765 43210 → sent normalised with the ticket.
@@ -268,6 +269,9 @@ test('claim: grown-up gate, bad number rejected inline, +91 number accepted, cod
   const dump = await page.evaluate(() => JSON.stringify({ ...localStorage }) + JSON.stringify({ ...sessionStorage }));
   assert.ok(!/98765|43210/.test(dump), dump);
   assert.equal(await page.evaluate(() => sessionStorage.getItem('tb_santa_ticket')), null, 'ticket used up');
+  assert.equal(await page.locator('#claim-msg').textContent(), 'TADA! Your Santa code');
+  assert.equal(await page.locator('#prize-copy').textContent(), 'Your prize is saved. Play on just for fun!');
+  assert.ok(await page.locator('#prize-one').isVisible(), 'one prize per phone stays visible');
   assert.deepEqual(errors, []);
   await context.close();
 });
@@ -337,7 +341,8 @@ test('claim: a number that already has a prize gets its existing code back', { s
 for (const [status, body, re] of [
   [409, { success: false, error: 'ticket-used' }, /already been saved/],
   [422, { success: false, error: 'ticket' }, /play the level again/],
-  [422, { success: false, error: 'phone' }, /10-digit mobile number/],
+  [422, { success: false, error: 'phone' }, /Indian mobile number/],
+  [403, { success: false, error: 'Origin not allowed' }, /can't be saved/],
 ]) {
   test(`claim ${status} ${body.error}: friendly message`, { skip }, async () => {
     const { page, errors, context } = await winL1({ claim: (r) => r.fulfill({ status, json: body }) });
@@ -357,5 +362,64 @@ test('claim 410: the game has closed', { skip }, async () => {
   await page.locator('#gate-phone').fill('9876543210');
   await page.locator('#gate-go').click();
   await page.waitForSelector('#screen-closed:not([hidden])');
+  await context.close();
+});
+
+test('claim: 10 digits not starting 6-9 get the Indian-mobile message, not a digit count', { skip }, async () => {
+  const { page, calls, context } = await winL1();
+  await page.locator('#claim').click();
+  await page.locator('#gate-phone').fill('5876543210');
+  await page.locator('#gate-go').click();
+  assert.match(await page.locator('#gate-err').textContent(), /starting with 6, 7, 8 or 9/);
+  assert.equal(claims(calls).length, 0);
+  await context.close();
+});
+
+test('claim: lost reply, retry returns existing:true for this win → normal success heading', { skip }, async () => {
+  let n = 0;
+  const { page, context } = await winL1({ claim: (r) => (++n === 1 ? r.abort() : r.fulfill({ json: { code: 'SANTA-AB23', level: 1, amount: 50, min: 499, existing: true } })) });
+  await page.locator('#claim').click();
+  await page.locator('#gate-phone').fill('9876543210');
+  await page.locator('#gate-go').click();
+  await page.waitForFunction(() => /Couldn't save/.test(document.getElementById('gate-err').textContent));
+  await page.locator('#gate-go').click();
+  await page.waitForSelector('#santa-code');
+  assert.equal(await page.locator('#claim-msg').textContent(), 'TADA! Your Santa code');
+  assert.equal(await page.evaluate(() => sessionStorage.getItem('tb_santa_ticket')), null);
+  await context.close();
+});
+
+test('reload after a failed claim: the prize card comes back and the claim succeeds with the same ticket, no replay', { skip }, async () => {
+  let n = 0;
+  const { page, calls, context } = await winL1({ claim: (r) => (++n === 1 ? r.fulfill({ status: 500, json: {} }) : r.fulfill({ json: { code: 'SANTA-AB23', level: 1, amount: 50, min: 499 } })) });
+  await page.locator('#claim').click();
+  await page.locator('#gate-phone').fill('9876543210');
+  await page.locator('#gate-go').click();
+  await page.waitForFunction(() => /Couldn't save/.test(document.getElementById('gate-err').textContent));
+  await page.reload();
+  await page.waitForSelector('#screen-win:not([hidden])');
+  assert.ok(await page.locator('#screen-start').isHidden());
+  assert.equal(await page.locator('#prize-title').textContent(), 'You unlocked ₹50 off orders of ₹499+');
+  assert.ok(await page.locator('#claim').isVisible());
+  await page.locator('#claim').click();
+  await page.locator('#gate-phone').fill('9876543210');
+  await page.locator('#gate-go').click();
+  await page.waitForSelector('#santa-code');
+  assert.equal(await page.locator('#santa-code').textContent(), 'SANTA-AB23');
+  assert.deepEqual(claims(calls).map((c) => c.body.ticket), ['ticket-1', 'ticket-1']);
+  assert.equal(calls.filter((c) => c.path === '/game/start').length, 1, 'one /game/start in all');
+  // Claimed: a further reload shows the start screen again.
+  await page.reload();
+  await page.waitForSelector('#screen-start:not([hidden])');
+  await context.close();
+});
+
+test('reload with a ticket older than 2 h: start screen, ticket dropped', { skip }, async () => {
+  const { page, context } = await open();
+  await page.evaluate(() => sessionStorage.setItem('tb_santa_ticket', JSON.stringify({ level: 1, ticket: 'old', at: Date.now() - 2 * 3600e3 - 1000 })));
+  await page.reload();
+  await page.waitForSelector('#screen-start:not([hidden])');
+  assert.ok(await page.locator('#screen-win').isHidden());
+  assert.equal(await page.evaluate(() => sessionStorage.getItem('tb_santa_ticket')), null);
   await context.close();
 });
