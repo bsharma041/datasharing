@@ -671,3 +671,14 @@ test('an "expired" check writes nothing', async () => {
   for (let i = 0; i < 3; i++) assert.equal((await call(e, 'POST', '/game/check', { code, phone: PHONE })).body.reason, 'expired');
   assert.equal(e.ORDERS.writes, w);
 });
+
+test('/hit: a visit to the game page is counted as land "game" (one write), unknown labels stay unknown', async () => {
+  fresh();
+  const e = env();
+  const hit = (body) => worker.fetch(new Request('https://tadaboo-orders.example.workers.dev/hit', { method: 'POST', headers: { origin: ORIGIN, 'content-type': 'text/plain' }, body: JSON.stringify(body) }), e, { waitUntil() {} });
+  assert.equal((await hit({ new: true, src: 'direct', land: 'game' })).status, 204);
+  assert.equal((await hit({ new: false, src: 'direct', land: 'arcade' })).status, 204);
+  assert.equal(e.ORDERS.writes, 2);
+  const keys = [...e.ORDERS.m.keys()].filter((k) => k.startsWith('v:')).map((k) => k.split(':').slice(2, 5).join(':')).sort();
+  assert.deepEqual(keys, ['n:direct:game', 'r:direct:unknown']);
+});

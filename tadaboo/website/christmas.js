@@ -601,6 +601,7 @@
     $('next-level').hidden = n >= 3;
     $('win-levels').hidden = !(n >= 3 || how === 'offline' || how === 'nostart' || how === 'nocount');
     $('claim-slot').hidden = true;
+    $('claim-slot').textContent = '';
     show('screen-win');
     card.classList.remove('enter'); void card.offsetWidth; card.classList.add('enter');
     if (ok && !REDUCED) confetti();
@@ -645,6 +646,137 @@
   document.addEventListener('visibilitychange', function () { if (document.hidden) pause(); });
   window.addEventListener('keydown', function (e) { if ((e.key === 'Escape' || e.key === 'p' || e.key === 'P') && !$('screen-play').hidden) { if ($('paused').hidden) pause(); else resume(); } });
   window.addEventListener('resize', function () { if (game) game.resize(); });
+
+  // ---- claim: grown-up phone gate in #claim-slot → POST /game/claim → Santa code ----
+  // The phone is sent once to /game/claim (normalised) and kept nowhere: localStorage['tb-santa'] holds only
+  // { code, level, amount, min } for the checkout. The ticket stays in sessionStorage until a code is issued, so
+  // "Try again" after a failure never means replaying the level.
+  var SANTA_KEY = 'tb-santa';
+  var GATE_LABEL = 'Grown-ups: enter your mobile to save this prize';
+  var BAD_PHONE = 'Please enter a 10-digit mobile number, like 98765 43210.';
+  function el(tag, attrs, text) {
+    var e = document.createElement(tag);
+    for (var k in attrs) if (Object.prototype.hasOwnProperty.call(attrs, k)) e.setAttribute(k, attrs[k]);
+    if (text != null) e.textContent = text;
+    return e;
+  }
+  function storedTicket() { try { return JSON.parse(sessionStorage.getItem(TICKET_KEY) || 'null'); } catch (_) { return null; } }
+
+  function mountGate(detail) {
+    var slot = $('claim-slot'), level = Number(detail && detail.level) || Number($('prize').dataset.level);
+    var ticket = (detail && detail.ticket) || ((storedTicket() || {}).level === level ? storedTicket().ticket : null);
+    slot.textContent = '';
+    slot.hidden = false;
+    $('claim').hidden = true;
+    var acts = $('prize').querySelector('.actions');
+    if (slot.nextElementSibling !== acts) acts.parentNode.insertBefore(slot, acts);   // gate first, other choices after
+    var form = el('form', { class: 'gate', id: 'gate', novalidate: '' });
+    form.appendChild(el('label', { for: 'gate-phone', class: 'gate-label' }, GATE_LABEL));
+    var input = el('input', { id: 'gate-phone', name: 'tel', type: 'tel', autocomplete: 'tel', inputmode: 'numeric',
+      placeholder: '98765 43210', maxlength: '20', 'aria-describedby': 'gate-note gate-err' });
+    form.appendChild(input);
+    form.appendChild(el('p', { id: 'gate-note', class: 'gate-note' },
+      'We only use this number to link the prize to you. It is deleted after 31 Jan 2027.'));
+    var err = el('p', { id: 'gate-err', class: 'gate-err', 'aria-live': 'assertive' });
+    form.appendChild(err);
+    var go = el('button', { id: 'gate-go', class: 'btn btn-go', type: 'submit' }, 'Save my prize');
+    form.appendChild(go);
+    slot.appendChild(form);
+    input.focus();
+    if (!ticket) return claimDone(level, "This win can't be claimed any more. Please play the level again.", true);
+
+    function fail(msg) { err.textContent = msg; input.setAttribute('aria-invalid', 'true'); input.focus(); }
+    input.addEventListener('input', function () { if (input.getAttribute('aria-invalid')) { input.removeAttribute('aria-invalid'); err.textContent = ''; } });
+    form.addEventListener('submit', function (e) {
+      e.preventDefault();
+      if (go.disabled) return;
+      if (!guard()) return;
+      var phone = R.normPhone(input.value);
+      if (!phone) return fail(BAD_PHONE);
+      err.textContent = '';
+      input.removeAttribute('aria-invalid');
+      go.disabled = true; form.setAttribute('aria-busy', 'true'); go.textContent = 'Saving…';
+      var settle = function () { go.disabled = false; form.removeAttribute('aria-busy'); };
+      var retry = function () { settle(); go.textContent = 'Try again'; err.textContent = "Couldn't save your prize. Try again"; };
+      api('/game/claim', { ticket: ticket, phone: phone }).then(function (r) {
+        phone = null;
+        var b = r.body || {};
+        if (r.ok && b.code) return claimWon(b);
+        settle();
+        if (r.status === 410) return showClosed(windowState() === 'before' ? 'before' : 'after');
+        if (r.status === 422 && b.error === 'phone') { go.textContent = 'Save my prize'; return fail(BAD_PHONE); }
+        if (r.status === 409 && b.error === 'sold-out') {
+          if (status && status.left) status.left[level] = 0;
+          return claimDone(level, 'Sorry! Prizes for this level are all claimed.' + (level < 3 ? ' You can still play the next level.' : ''), false);
+        }
+        if (r.status === 409 && b.error === 'ticket-used') {
+          store(TICKET_KEY, null);
+          return claimDone(level, 'This prize has already been saved to another number. One prize per win.', true);
+        }
+        if (r.status === 422) {
+          store(TICKET_KEY, null);
+          return claimDone(level, "This win is too old to claim. Please play the level again.", true);
+        }
+        return retry();
+      }, function () { phone = null; retry(); });
+    });
+  }
+
+  // No code: replace the gate with a short message; offer the other ways on.
+  function claimDone(level, msg, again) {
+    var slot = $('claim-slot');
+    slot.textContent = '';
+    var p = el('p', { id: 'claim-msg', class: 'claim-msg', tabindex: '-1' }, msg);
+    slot.appendChild(p);
+    $('next-level').hidden = level >= 3;
+    $('win-levels').hidden = !(level >= 3 || again);
+    p.focus();
+    say(msg);
+  }
+
+  function claimWon(b) {
+    var l = LV[b.level] || {}, amount = Number(b.amount) || l.amount, min = Number(b.min) || l.min, level = Number(b.level);
+    try { localStorage.setItem(SANTA_KEY, JSON.stringify({ code: b.code, level: level, amount: amount, min: min })); } catch (_) { /* private mode: code still shown */ }
+    if (!b.existing) store(TICKET_KEY, null);
+    var slot = $('claim-slot');
+    slot.textContent = '';
+    var box = el('div', { class: 'won' });
+    box.appendChild(el('p', { id: 'claim-msg', class: 'won-head' }, b.existing ? 'This number already has a prize: ' + b.code : 'TADA! Your Santa code'));
+    var code = el('p', { id: 'santa-code', class: 'santa-code', tabindex: '-1' }, b.code);
+    box.appendChild(code);
+    box.appendChild(el('p', { class: 'won-terms' }, rupee(amount) + ' off orders of ' + rupee(min) + '+. Use it at checkout with the same mobile number by 31 December.'));
+    var acts = el('div', { class: 'actions' });
+    var copy = el('button', { id: 'copy-code', class: 'btn btn-win', type: 'button' }, 'Copy code');
+    acts.appendChild(copy);
+    acts.appendChild(el('a', { id: 'shop-now', class: 'btn btn-go', href: '/?santa=1' }, 'Shop now'));
+    box.appendChild(acts);
+    slot.appendChild(box);
+    $('prize-one').hidden = true;
+    copy.addEventListener('click', function () { copyText(b.code, copy); });
+    code.focus();
+    say((b.existing ? 'This number already has a prize: ' : 'Your Santa code is ') + b.code.split('').join(' '));
+  }
+
+  function copyText(text, btn) {
+    var done = function () { btn.textContent = 'Copied!'; say('Copied'); setTimeout(function () { btn.textContent = 'Copy code'; }, 2000); };
+    var fallback = function () {
+      var t = el('textarea', { readonly: '', 'aria-hidden': 'true' });
+      t.value = text; t.style.position = 'fixed'; t.style.opacity = '0'; t.style.top = '0';
+      document.body.appendChild(t); t.select();
+      var ok = false; try { ok = document.execCommand('copy'); } catch (_) { /* old browser */ }
+      document.body.removeChild(t); btn.focus();
+      if (ok) done(); else { say('Select the code and copy it'); selectCode(); }
+    };
+    if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(text).then(done, fallback);
+    else fallback();
+  }
+  function selectCode() {
+    var c = $('santa-code'); if (!c || !window.getSelection) return;
+    var r = document.createRange(); r.selectNodeContents(c);
+    var s = window.getSelection(); s.removeAllRanges(); s.addRange(r);
+  }
+
+  document.addEventListener('santa:claim', function (e) { mountGate(e.detail); });
 
   // ---- load: sprites, gift photos (xmas-gifts.json), prizes left ----
   function loadImg(src, alt) {

@@ -122,8 +122,43 @@ main { max-width: 1120px; margin: 0 auto; padding: 0 16px; }
 .prize-note { margin: 12px 0 0; padding: 12px; border-radius: 12px; border: 2px dashed var(--g-line); }
 .prize .actions { justify-content: center; }
 #claim-slot { margin-top: 20px; text-align: left; }
+#claim-slot + .actions { margin-top: 16px; }
 .closed-sleigh { width: 160px; height: auto; margin-bottom: 8px; }
 @media (max-width: 480px) { .amount { font-size: 36px; } .card { padding: 20px; } }
+
+/* claim: grown-up phone gate and the Santa code */
+#claim-slot:empty { display: none; }
+.gate { display: flex; flex-direction: column; gap: 8px; padding-top: 20px; border-top: 2px dashed var(--g-line); }
+.gate-label { font: 700 19px/1.25 "Fredoka", system-ui, sans-serif; }
+.gate input {
+  width: 100%; height: 52px; padding: 0 16px; border: 2px solid var(--g-line); border-radius: 12px;
+  background: #FFFFFF; color: #23264A; font: 600 20px/1 "Figtree", system-ui, sans-serif; letter-spacing: .04em;
+}
+.gate input::placeholder { color: #8A8DA6; letter-spacing: .04em; }
+.gate input:focus { outline: none; border-color: var(--g-action); box-shadow: 0 0 0 3px rgba(255, 107, 44, .35); }
+.gate input[aria-invalid="true"] { border-color: #D93A2B; }
+.gate-note { margin: 0; color: var(--g-muted); font-size: 15px; }
+.gate-err { margin: 0; color: #C0322A; font-weight: 700; }
+.gate-err:empty { display: none; }
+.gate .btn { margin-top: 8px; align-self: stretch; }
+.gate .btn:disabled { opacity: .7; }
+.claim-msg { margin: 0; padding: 14px 16px; border-radius: 12px; border: 2px dashed var(--g-line); text-align: center; }
+.won { text-align: center; padding-top: 20px; border-top: 2px dashed var(--g-line); }
+.won-head { margin: 0 0 10px; font: 700 19px/1.25 "Fredoka", system-ui, sans-serif; }
+.santa-code {
+  display: inline-block; margin: 0 0 12px; padding: 12px 22px; border-radius: 12px; border: 3px dashed #23264A;
+  background: var(--g-win); color: #23264A; font: 700 36px/1 "Fredoka", system-ui, sans-serif; letter-spacing: .06em;
+  user-select: all; -webkit-user-select: all; animation: pop 420ms cubic-bezier(.34, 1.56, .64, 1);
+}
+.santa-code:focus-visible, .claim-msg:focus-visible { outline: 3px solid rgba(255, 107, 44, .55); outline-offset: 3px; }
+.santa-code:focus:not(:focus-visible), .claim-msg:focus:not(:focus-visible) { outline: none; }
+.won-terms { margin: 0; }
+.won .actions { justify-content: center; margin-top: 16px; }
+@media (prefers-color-scheme: dark) {
+  .gate-err { color: #FF8A7A; }
+  .gate input[aria-invalid="true"] { border-color: #FF8A7A; }
+}
+@media (max-width: 480px) { .santa-code { font-size: 30px; padding: 10px 16px; } }
 
 /* confetti */
 .confetti { position: fixed; inset: 0 0 auto 0; height: 0; pointer-events: none; z-index: 1; }

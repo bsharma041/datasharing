@@ -14,9 +14,9 @@ const IN = '2026-12-22T12:00:00%2B05:30';
 const { server, base } = skip ? {} : await serve();
 let browser;
 
-async function open({ size = { width: 1280, height: 800 }, now = IN, status = { open: true, left: { 1: 150, 2: 3, 3: 0 } }, clear, scheme = 'light', visitor = false } = {}) {
+async function open({ size = { width: 1280, height: 800 }, now = IN, status = { open: true, left: { 1: 150, 2: 3, 3: 0 } }, clear, claim, scheme = 'light', visitor = false, reduced = false } = {}) {
   browser ||= await chromium.launch({ channel: process.env.CHROME_CHANNEL ?? 'chrome' });
-  const context = await browser.newContext({ viewport: size, colorScheme: scheme });
+  const context = await browser.newContext({ viewport: size, colorScheme: scheme, reducedMotion: reduced ? 'reduce' : 'no-preference' });
   // visit.js skips automated browsers; `visitor` makes this one look like a person so its single hit is sent.
   if (visitor) await context.addInitScript(() => Object.defineProperty(Navigator.prototype, 'webdriver', { get: () => false }));
   const page = await context.newPage();
@@ -30,6 +30,7 @@ async function open({ size = { width: 1280, height: 800 }, now = IN, status = { 
     if (u.pathname === '/game/status') return r.fulfill({ json: status });
     if (u.pathname === '/game/start') return r.fulfill({ json: { token: 'tok-1' } });
     if (u.pathname === '/game/clear') return clear ? clear(r) : r.fulfill({ json: { ticket: 'ticket-1' } });
+    if (u.pathname === '/game/claim') return claim ? claim(r) : r.fulfill({ json: { code: 'SANTA-7KQ2', level: 1, amount: 50, min: 499 } });
     if (u.pathname === '/hit') return r.fulfill({ status: 204 });
     return r.fulfill({ status: 404, json: {} });
   });
@@ -217,5 +218,144 @@ test('test hooks are off away from localhost', { skip }, async () => {
   await page.goto('http://tadaboo.test/christmas?test=1&now=2027-06-01T12:00:00%2B05:30');
   await page.waitForFunction(() => window.SleighGame);
   assert.equal(await page.evaluate(() => typeof window.__sleigh), 'undefined');
+  await context.close();
+});
+
+// ---- Task 6: prize claim (grown-up phone gate) ----
+const LABEL = 'Grown-ups: enter your mobile to save this prize';
+async function winL1(opts = {}) {
+  const o = await open(opts);
+  await o.page.locator('[data-play="1"]').click();
+  await o.page.waitForFunction(() => window.__sleigh.game() && window.__sleigh.game().isRunning());
+  await o.page.evaluate(() => window.__sleigh.forceWin());
+  await o.page.waitForSelector('#claim:not([hidden])');
+  return o;
+}
+const claims = (calls) => calls.filter((c) => c.path === '/game/claim');
+
+test('claim: grown-up gate, bad number rejected inline, +91 number accepted, code with Copy and Shop now', { skip }, async () => {
+  const { page, errors, calls, context } = await winL1();
+  await context.grantPermissions(['clipboard-read', 'clipboard-write'], { origin: base.replace(/\/$/, '') });
+  await page.locator('#claim').click();
+  await page.waitForSelector('#gate-phone');
+  assert.equal(await page.locator('label[for="gate-phone"]').textContent(), LABEL);
+  const attrs = await page.locator('#gate-phone').evaluate((el) => ({ type: el.type, ac: el.autocomplete, im: el.inputMode, focused: document.activeElement === el }));
+  assert.deepEqual(attrs, { type: 'tel', ac: 'tel', im: 'numeric', focused: true });
+  assert.match(flat(await page.locator('#gate-note').textContent()), /only.*link.*prize.*deleted after 31 Jan 2027/i);
+  assert.equal(await page.locator('#gate-err').getAttribute('aria-live'), 'assertive');
+  assert.ok(await page.locator('#claim').isHidden(), 'the gate replaces the Claim button');
+  // 12345 → inline error, nothing sent.
+  await page.locator('#gate-phone').fill('12345');
+  await page.locator('#gate-go').click();
+  assert.match(await page.locator('#gate-err').textContent(), /10-digit mobile number/);
+  assert.equal(await page.locator('#gate-phone').getAttribute('aria-invalid'), 'true');
+  assert.equal(claims(calls).length, 0);
+  // +91 98765 43210 → sent normalised with the ticket.
+  await page.locator('#gate-phone').fill('+91 98765 43210');
+  await page.locator('#gate-phone').press('Enter');
+  await page.waitForSelector('#santa-code');
+  assert.deepEqual(claims(calls).map((c) => c.body), [{ ticket: 'ticket-1', phone: '9876543210' }]);
+  assert.equal(await page.locator('#santa-code').textContent(), 'SANTA-7KQ2');
+  assert.ok(await page.locator('#santa-code').evaluate((el) => document.activeElement === el), 'focus moves to the code');
+  assert.match(flat(await page.locator('#claim-slot').textContent()), /₹50 off orders of ₹499\+/);
+  assert.equal(await page.locator('#shop-now').getAttribute('href'), '/?santa=1');
+  assert.equal(await page.locator('#shop-now').textContent(), 'Shop now');
+  await page.locator('#copy-code').click();
+  await page.waitForFunction(() => document.getElementById('live').textContent === 'Copied');
+  assert.equal(await page.evaluate(() => navigator.clipboard.readText()), 'SANTA-7KQ2');
+  // Stored for checkout: code, level, amount, min. Never the phone, anywhere.
+  assert.deepEqual(await page.evaluate(() => JSON.parse(localStorage.getItem('tb-santa'))), { code: 'SANTA-7KQ2', level: 1, amount: 50, min: 499 });
+  const dump = await page.evaluate(() => JSON.stringify({ ...localStorage }) + JSON.stringify({ ...sessionStorage }));
+  assert.ok(!/98765|43210/.test(dump), dump);
+  assert.equal(await page.evaluate(() => sessionStorage.getItem('tb_santa_ticket')), null, 'ticket used up');
+  assert.deepEqual(errors, []);
+  await context.close();
+});
+
+test('claim fails with 500, then Try again saves the prize without replaying (ticket kept in sessionStorage)', { skip }, async () => {
+  let n = 0;
+  const { page, calls, context } = await winL1({ size: { width: 320, height: 640 },
+    claim: (r) => (++n === 1 ? r.fulfill({ status: 500, json: { success: false, error: 'busy' } }) : r.fulfill({ json: { code: 'SANTA-AB23', level: 1, amount: 50, min: 499 } })) });
+  await page.locator('#claim').click();
+  await page.locator('#gate-phone').fill('098765-43210');
+  await page.locator('#gate-go').click();
+  await page.waitForFunction(() => document.getElementById('gate-err').textContent.includes("Couldn't save your prize"));
+  assert.equal(await page.locator('#gate-err').textContent(), "Couldn't save your prize. Try again");
+  assert.equal(await page.locator('#gate-go').textContent(), 'Try again');
+  assert.equal(await page.evaluate(() => JSON.parse(sessionStorage.getItem('tb_santa_ticket')).ticket), 'ticket-1');
+  assert.equal(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth), 0, 'no sideways scroll at 320 px');
+  await page.locator('#gate-go').click();
+  await page.waitForSelector('#santa-code');
+  assert.equal(await page.locator('#santa-code').textContent(), 'SANTA-AB23');
+  assert.equal(claims(calls).length, 2);
+  assert.ok(claims(calls).every((c) => c.body.ticket === 'ticket-1' && c.body.phone === '9876543210'));
+  assert.equal(calls.filter((c) => c.path === '/game/start').length, 1, 'not replayed');
+  assert.equal(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth), 0, 'no sideways scroll at 320 px');
+  await context.close();
+});
+
+test('claim on a network error keeps the ticket too', { skip }, async () => {
+  let n = 0;
+  const { page, context } = await winL1({ claim: (r) => (++n === 1 ? r.abort() : r.fulfill({ json: { code: 'SANTA-AB23', level: 1, amount: 50, min: 499 } })) });
+  await page.locator('#claim').click();
+  await page.locator('#gate-phone').fill('9876543210');
+  await page.locator('#gate-go').click();
+  await page.waitForFunction(() => document.getElementById('gate-err').textContent.includes("Couldn't save your prize"));
+  assert.ok(await page.evaluate(() => sessionStorage.getItem('tb_santa_ticket')));
+  await page.locator('#gate-go').click();
+  await page.waitForSelector('#santa-code');
+  await context.close();
+});
+
+test('claim 409 sold-out: friendly message, no code, Play next level still offered', { skip }, async () => {
+  const { page, context } = await winL1({ claim: (r) => r.fulfill({ status: 409, json: { success: false, error: 'sold-out' } }) });
+  await page.locator('#claim').click();
+  await page.locator('#gate-phone').fill('9876543210');
+  await page.locator('#gate-go').click();
+  await page.waitForFunction(() => /all claimed/.test(document.getElementById('claim-slot').textContent));
+  assert.match(await page.locator('#claim-slot').textContent(), /Prizes for this level are all claimed/);
+  assert.equal(await page.locator('#santa-code').count(), 0);
+  assert.equal(await page.evaluate(() => localStorage.getItem('tb-santa')), null);
+  assert.ok(await page.locator('#next-level').isVisible());
+  await page.locator('#next-level').click();
+  await page.waitForSelector('#screen-play:not([hidden])');
+  await context.close();
+});
+
+test('claim: a number that already has a prize gets its existing code back', { skip }, async () => {
+  const { page, context } = await winL1({ claim: (r) => r.fulfill({ json: { code: 'SANTA-XY45', level: 2, amount: 100, min: 799, existing: true } }) });
+  await page.locator('#claim').click();
+  await page.locator('#gate-phone').fill('98765 43210');
+  await page.locator('#gate-go').click();
+  await page.waitForSelector('#santa-code');
+  assert.equal(flat(await page.locator('#claim-msg').textContent()), 'This number already has a prize: SANTA-XY45');
+  assert.match(flat(await page.locator('#claim-slot').textContent()), /₹100 off orders of ₹799\+/);
+  assert.deepEqual(await page.evaluate(() => JSON.parse(localStorage.getItem('tb-santa'))), { code: 'SANTA-XY45', level: 2, amount: 100, min: 799 });
+  await context.close();
+});
+
+for (const [status, body, re] of [
+  [409, { success: false, error: 'ticket-used' }, /already been saved/],
+  [422, { success: false, error: 'ticket' }, /play the level again/],
+  [422, { success: false, error: 'phone' }, /10-digit mobile number/],
+]) {
+  test(`claim ${status} ${body.error}: friendly message`, { skip }, async () => {
+    const { page, errors, context } = await winL1({ claim: (r) => r.fulfill({ status, json: body }) });
+    await page.locator('#claim').click();
+    await page.locator('#gate-phone').fill('9876543210');
+    await page.locator('#gate-go').click();
+    await page.waitForFunction((src) => new RegExp(src).test(document.getElementById('claim-slot').textContent), re.source);
+    assert.equal(await page.locator('#santa-code').count(), 0);
+    assert.deepEqual(errors.filter((e) => !/Failed to load resource/.test(e)), [], 'no page errors (the 4xx itself is logged by the browser)');
+    await context.close();
+  });
+}
+
+test('claim 410: the game has closed', { skip }, async () => {
+  const { page, context } = await winL1({ claim: (r) => r.fulfill({ status: 410, json: { success: false, error: 'closed' } }) });
+  await page.locator('#claim').click();
+  await page.locator('#gate-phone').fill('9876543210');
+  await page.locator('#gate-go').click();
+  await page.waitForSelector('#screen-closed:not([hidden])');
   await context.close();
 });

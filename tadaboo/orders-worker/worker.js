@@ -73,7 +73,7 @@ const STATUSES = ['new', 'won', 'rejected'];
 const VIEW_TTL = 400 * 86400;
 // Labels website/visit.js may send with a visit. Anything else is counted as 'unknown'.
 const SRC = ['direct', 'google', 'instagram', 'whatsapp', 'facebook', 'youtube', 'search', 'ai', 'share', 'campaign', 'other'];
-const LAND = ['home', 'product', 'bag', 'guide', 'other'];
+const LAND = ['home', 'product', 'bag', 'guide', 'game', 'other'];
 const label = (v, list) => (list.includes(v) ? v : 'unknown');
 const istDate = (t = Date.now()) => new Date(t + 5.5 * 3600e3).toISOString().slice(0, 10);
 const WP = { url: 'https://api.websitepublisher.ai/iapi/project/30289/leads/submit-lead', form: 'tadaboo_order' };
