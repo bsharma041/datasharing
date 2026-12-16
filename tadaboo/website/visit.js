@@ -21,7 +21,7 @@
     const src = tag ? (tag === "share" ? "share" : match(tag) || "campaign")
       : !own ? (match(host) || "other")
       : /Instagram/.test(ua) ? "instagram" : /FBAN|FBAV/.test(ua) ? "facebook" : "direct";
-    const p = location.pathname, land = p === "/" || p === "/index.html" ? "home" : p.startsWith("/p/") ? "product" : p.startsWith("/bag/") ? "bag" : p.startsWith("/guides") ? "guide" : "other";
+    const p = location.pathname, land = p === "/" || p === "/index.html" ? "home" : p.startsWith("/p/") ? "product" : p.startsWith("/bag/") ? "bag" : p.startsWith("/guides") ? "guide" : p.startsWith("/christmas") ? "game" : "other";
     fetch(url, { method: "POST", keepalive: true, headers: { "content-type": "text/plain" }, body: JSON.stringify({ new: fresh, src, land }) }).catch(() => {});
   } catch {}
 })();

@@ -7,16 +7,18 @@
 //   game: { start(), pause(), resume(), destroy(), step(dt seconds), draw(), resize(), setTarget(y 0..100),
 //           state() -> { t, caught, lives, over, won, sleigh: { x, y }, gifts: [{ x, y, r }], obstacles: [...] },
 //           forceWin() }
-// World units: the stage is 100 units tall and (100 x aspect) wide; gifts cross it in the same time on any screen.
+// World units: the stage is 100 units tall and (100 x aspect) wide; gifts cross it in the same time on any screen
+// (the same warning time on a phone as on a desktop). Narrow stages space obstacles further apart in time so they
+// are as far apart in space as on a MINW-wide stage.
 //
 // Page: start screen (levels, prizes left from GET /game/status) → play (POST /game/start for a signed token) →
 // win: POST /game/clear { token, caught, ms } → { ticket }, kept in sessionStorage "tb_santa_ticket" as
-// { level, ticket, at } for the claim step, then the prize card. Claim my prize dispatches a cancelable
-// "santa:claim" event on document ({ detail: { level, ticket } }) and shows #claim-slot: the grown-up phone
-// gate (Task 6) listens for it and mounts itself there.
-// Counts: one /hit per level per browser session on play and on clear, { new: false, src: "play" | "clear",
-// land: "game", level }, same endpoint and format as visit.js.
-// Test hooks (?test=1): &seed=N (seeded RNG), &now=<ISO date> (mock clock), window.__sleigh.
+// { level, ticket, at } for the claim step, then the prize card. Claim my prize dispatches a NON-cancelable
+// "santa:claim" event on document ({ detail: { level, ticket } }, ticket from the run, else sessionStorage) and
+// always shows #claim-slot: the grown-up phone gate (Task 6) listens for it and mounts itself there.
+// Counts: none from the game. The page's own visit (visit.js, once per session) is labelled land "game".
+// Test hooks (?test=1, only on localhost / 127.0.0.1): &seed=N (seeded RNG), &now=<ISO date> (mock clock),
+// window.__sleigh.
 (function () {
   'use strict';
 
@@ -30,7 +32,7 @@
     };
   }
 
-  // speed: screen widths per second the world scrolls (at least MINW units wide); spawnMs: one gift every spawnMs; jump: largest height change
+  // speed: screen widths per second the world scrolls; spawnMs: one gift every spawnMs; jump: largest height change
   // between two gifts in a row (small = easy to chain); obstacleMs: one chimney or cloud every obstacleMs;
   // minMs: the run must last at least this long to count (the Worker's MIN_MS plus a little).
   var LEVEL_CFG = Object.freeze({
@@ -44,7 +46,7 @@
 
   var STEER = 95;          // units per second the sleigh can climb or dive
   var GIFT_R = 5.5;
-  var MINW = 150;          // narrow (phone) stages scroll as fast as one this wide, so obstacles are as far apart in time
+  var MINW = 150;          // narrower stages get obstacles less often (x MINW / W), so they are as far apart in space
 
   function create(canvas, cfg, opts) {
     opts = opts || {};
@@ -91,7 +93,7 @@
     function blocked(x, y) {
       // Keep each gift clear of the obstacles beside it (0.6 s of flight either side), so going for a gift
       // never means flying into the chimney or cloud right next to it.
-      var reach = Math.max(20, 0.6 * cfg.speed * Math.max(W, MINW) * mul);
+      var reach = Math.max(20, 0.6 * cfg.speed * W * mul);
       for (var i = 0; i < s.obs.length; i++) {
         var o = s.obs[i], x0 = o.kind === 'chimney' ? o.x - 8 : o.x, x1 = o.kind === 'chimney' ? o.x + o.w + 6 : o.x + o.w;
         if (x < x0 - reach || x > x1 + reach) continue;
@@ -101,7 +103,7 @@
     }
     // Obstacles keep clear of the gifts already flying near where they appear (same reach as blocked()).
     function spawnObstacle() {
-      var x = W + 20, reach = Math.max(20, 0.6 * cfg.speed * Math.max(W, MINW) * mul), near = [];
+      var x = W + 20, reach = Math.max(20, 0.6 * cfg.speed * W * mul), near = [];
       s.gifts.forEach(function (g) { if (g.x > x - 8 - reach && g.x < x + 34 + reach) near.push(g.y0); });
       if (rng() < 0.55) {
         var h = 30 + rng() * 26, lowest = Math.max.apply(null, near.concat([0]));   // chimney rising from a rooftop
@@ -121,7 +123,7 @@
       if (s.over) return;
       dt = Math.min(dt, 0.05);
       s.t += dt * 1000;
-      var vx = cfg.speed * Math.max(W, MINW) * mul, sl = s.sleigh;   // narrow (phone) stages scroll as if MINW wide
+      var vx = cfg.speed * W * mul, sl = s.sleigh;
 
       // steering
       if (keys.up) setTarget(sl.ty - STEER * 1.1 * dt);
@@ -149,7 +151,7 @@
       if (s.giftT <= 0) { spawnGift(); s.giftT += cfg.spawnMs / 1000 / mul; }
       if (cfg.obstacles) {
         s.obsT -= dt;
-        if (s.obsT <= 0) { spawnObstacle(); s.obsT += (cfg.obstacleMs / 1000) * (0.8 + rng() * 0.4) / mul; }
+        if (s.obsT <= 0) { spawnObstacle(); s.obsT += (cfg.obstacleMs / 1000) * Math.max(1, MINW / W) * (0.8 + rng() * 0.4) / mul; }
       }
 
       // move gifts, catch
@@ -386,14 +388,14 @@
   if (!app || !R) return;
 
   var Q = new URLSearchParams(location.search);
-  var TEST = Q.get('test') === '1';
+  var TEST = Q.get('test') === '1' && /^(localhost|127\.0\.0\.1)$/.test(location.hostname);
   var SEED = TEST && Q.get('seed') != null ? Number(Q.get('seed')) : null;
   var NOW0 = TEST && Q.get('now') ? Date.parse(Q.get('now')) : NaN, T0 = Date.now();
   var now = function () { return isFinite(NOW0) ? NOW0 + (Date.now() - T0) : Date.now(); };
   var REDUCED = window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches;
   var me = document.currentScript || document.querySelector('script[data-api]');
   var API = (me && me.dataset.api) || '';
-  var TICKET_KEY = 'tb_santa_ticket', PROGRESS_KEY = 'tb_santa_progress', HITS_KEY = 'tb_santa_hits';
+  var TICKET_KEY = 'tb_santa_ticket', PROGRESS_KEY = 'tb_santa_progress';
   var LV = {}; R.LEVELS.forEach(function (l) { LV[l.level] = l; });
 
   var $ = function (id) { return document.getElementById(id); };
@@ -434,15 +436,6 @@
       return r.json().catch(function () { return {}; }).then(function (j) { return { status: r.status, ok: r.ok, body: j || {} }; });
     });
   }
-  function hit(kind, level) {
-    if (!API || (navigator.webdriver && !TEST)) return;
-    var seen = {}; try { seen = JSON.parse(sessionStorage.getItem(HITS_KEY) || '{}') || {}; } catch (_) { /* fine */ }
-    if (seen[kind + level]) return;
-    seen[kind + level] = 1; store(HITS_KEY, JSON.stringify(seen));
-    fetch(API + '/hit', { method: 'POST', keepalive: true, headers: { 'content-type': 'text/plain' },
-      body: JSON.stringify({ new: false, src: kind, land: 'game', level: level }) }).catch(function () {});
-  }
-
   // ---- start screen ----
   function levelCopy(n) {
     var c = LEVEL_CFG[n];
@@ -517,8 +510,7 @@
       if (r.status === 410) { thisRun.closed = true; return null; }
       thisRun.token = r.ok && r.body.token ? r.body.token : null;
       return thisRun.token;
-    }, function () { return null; });
-    hit('play', level);
+    }, function () { thisRun.netFail = true; return null; });
     var lastSec = -1;
     game = create($('game'), cfg, {
       seed: SEED, reduced: REDUCED, images: giftImgs, sprites: sprites,
@@ -552,13 +544,13 @@
     $('countdown').hidden = true;
     if (!res.won) return lose(thisRun, res);
     setProgress(thisRun.level);
-    hit('clear', thisRun.level);
     say('Level ' + thisRun.level + ' cleared! TADA!');
     $('tada').hidden = false;
     setTimeout(function () { if (run === thisRun) claimTicket(thisRun); }, TEST ? 50 : 1100);
   }
 
   function lose(thisRun, res) {
+    if (game) { game.destroy(); game = null; }
     var cfg = LEVEL_CFG[thisRun.level];
     $('lose-kicker').textContent = 'Level ' + thisRun.level + ' · ' + cfg.name;
     $('lose-title').textContent = res.reason === 'crash' ? 'Bump! Out of lives' : 'So close!';
@@ -573,7 +565,7 @@
     var res = thisRun.res;
     thisRun.tokenP.then(function (token) {
       if (thisRun.closed) return showClosed(windowState() === 'before' ? 'before' : 'after');
-      if (!token) return prize(thisRun, 'offline');
+      if (!token) return prize(thisRun, thisRun.netFail && navigator.onLine === false ? 'offline' : 'nostart');
       return api('/game/clear', { token: token, caught: res.caught, ms: res.ms }).then(function (r) {
         if (r.ok && r.body.ticket) {
           thisRun.ticket = r.body.ticket;
@@ -598,15 +590,16 @@
       : 'You flew through the snowstorm! The biggest prize is yours. TADA!';
     var note = $('prize-note'), ok = how === 'ok' && !soldOut;
     note.hidden = ok;
-    note.textContent = how === 'offline' ? "We couldn't reach Santa's workshop, so this win can't be checked. Please connect to the internet and play again."
-      : how === 'retry' ? "We couldn't reach Santa's workshop. Check your internet and try again."
+    note.textContent = how === 'offline' ? "You're offline, so this win can't be checked. Please connect to the internet and play again."
+      : how === 'nostart' ? "Couldn't reach Santa's workshop, so this win can't be checked. Please play the level again."
+      : how === 'retry' ? "Couldn't reach Santa's workshop. Try again."
       : how === 'nocount' ? "That run didn't count. Please play the level again."
       : soldOut ? 'Prizes for this level are all claimed.' : '';
     $('prize-one').hidden = !ok;
     $('claim').hidden = !ok;
     $('retry-clear').hidden = how !== 'retry';
     $('next-level').hidden = n >= 3;
-    $('win-levels').hidden = !(n >= 3 || how === 'offline' || how === 'nocount');
+    $('win-levels').hidden = !(n >= 3 || how === 'offline' || how === 'nostart' || how === 'nocount');
     $('claim-slot').hidden = true;
     show('screen-win');
     card.classList.remove('enter'); void card.offsetWidth; card.classList.add('enter');
@@ -633,9 +626,9 @@
   // ---- buttons ----
   $('claim').addEventListener('click', function () {
     if (!guard()) return;
-    var t = null; try { t = JSON.parse(sessionStorage.getItem(TICKET_KEY) || 'null'); } catch (_) { /* fine */ }
-    var ev = new CustomEvent('santa:claim', { cancelable: true, detail: { level: t ? t.level : run && run.level, ticket: t ? t.ticket : null } });
-    document.dispatchEvent(ev);
+    var t = run && run.ticket ? { level: run.level, ticket: run.ticket } : null;
+    if (!t) { try { t = JSON.parse(sessionStorage.getItem(TICKET_KEY) || 'null'); } catch (_) { /* fine */ } }
+    document.dispatchEvent(new CustomEvent('santa:claim', { detail: { level: t ? t.level : run && run.level, ticket: t ? t.ticket : null } }));
     $('claim-slot').hidden = false;
   });
   $('retry-clear').addEventListener('click', function () { if (run) claimTicket(run); });
@@ -690,6 +683,7 @@
       giftSrcs: function () { return giftImgs.map(function (im) { return im.src; }); },
       giftList: function () { return giftList; },
       now: now, cfg: LEVEL_CFG, TICKET_KEY: TICKET_KEY,
+      setNow: function (iso) { NOW0 = Date.parse(iso); T0 = Date.now(); },
     };
   }
 })();

@@ -126,11 +126,13 @@ main { max-width: 1120px; margin: 0 auto; padding: 0 16px; }
 @media (max-width: 480px) { .amount { font-size: 36px; } .card { padding: 20px; } }
 
 /* confetti */
-.confetti { position: fixed; inset: 0 0 auto 0; height: 0; pointer-events: none; z-index: 10; }
-.confetti i { position: absolute; top: 18vh; width: 10px; height: 14px; border-radius: 2px; animation: confetti 900ms ease-out forwards; }
+.confetti { position: fixed; inset: 0 0 auto 0; height: 0; pointer-events: none; z-index: 1; }
+/* Buttons sit above the confetti: pieces fall behind them, never across them. */
+.prize .actions, #claim-slot { position: relative; z-index: 2; }
+.confetti i { position: absolute; top: 12vh; width: 10px; height: 14px; border-radius: 2px; animation: confetti 900ms ease-out forwards; }
 @keyframes confetti {
   0% { transform: translate(0, 0) rotate(0); opacity: 1; }
-  100% { transform: translate(var(--dx), 45vh) rotate(var(--r)); opacity: 0; }
+  100% { transform: translate(var(--dx), 22vh) rotate(var(--r)); opacity: 0; }
 }
 
 @media (prefers-reduced-motion: reduce) {
