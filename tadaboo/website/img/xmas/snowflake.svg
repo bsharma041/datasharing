@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="-50 -50 100 100" width="100" height="100">
+  <!-- Original TadaBoo art: a six-armed snowflake. -->
+  <g stroke="#FFFFFF" stroke-width="7" stroke-linecap="round" fill="none">
+    <g id="a"><path d="M0 0 V-44 M0 -24 l-12 -12 M0 -24 l12 -12"/></g>
+    <use href="#a" transform="rotate(60)"/><use href="#a" transform="rotate(120)"/>
+    <use href="#a" transform="rotate(180)"/><use href="#a" transform="rotate(240)"/><use href="#a" transform="rotate(300)"/>
+  </g>
+</svg>

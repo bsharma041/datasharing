@@ -14,6 +14,13 @@
   Cache-Control: public, max-age=0, must-revalidate
 /prices.json
   Cache-Control: public, max-age=300, must-revalidate
+# Christmas game (Santa's Sleigh Run): page, script, styles, rules and gift list update within 10 minutes.
+/christmas*
+  Cache-Control: public, max-age=600, must-revalidate
+/santa-rules.js
+  Cache-Control: public, max-age=600, must-revalidate
+/xmas-gifts.json
+  Cache-Control: public, max-age=600, must-revalidate
 
 # Sitemaps are for search engines to read, not to list as results.
 /sitemap.xml

@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 100" width="200" height="100">
+  <!-- Original TadaBoo art: a grumpy storm cloud to dodge. -->
+  <g fill="#4A4F7E">
+    <circle cx="60" cy="58" r="30"/><circle cx="100" cy="42" r="36"/><circle cx="142" cy="58" r="30"/>
+    <rect x="30" y="58" width="142" height="32" rx="16"/>
+  </g>
+  <g fill="#6E74A8">
+    <circle cx="60" cy="52" r="22"/><circle cx="100" cy="36" r="28"/><circle cx="140" cy="52" r="22"/>
+  </g>
+  <circle cx="84" cy="62" r="5" fill="#161838"/><circle cx="116" cy="62" r="5" fill="#161838"/>
+  <path d="M76 52 l14 5 M124 52 l-14 5" stroke="#161838" stroke-width="4" stroke-linecap="round"/>
+  <path d="M90 78 q10 -6 20 0" stroke="#161838" stroke-width="4" stroke-linecap="round" fill="none"/>
+</svg>

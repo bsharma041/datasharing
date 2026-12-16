@@ -1,0 +1,695 @@
+// Santa's Sleigh Run: the Christmas game page (christmas.html). Classic script, no inline script (CSP).
+//
+// Engine: window.SleighGame = { LEVEL_CFG, create(canvas, levelConfig, opts) -> game }
+//   opts: { onCaught(caught), onCrash(lives), onEnd({ won, caught, ms, reason }), onTick({ ms, caught, lives }),
+//           seed (number: seeded RNG, same run every time), manual (no animation loop: the caller calls step(dt)),
+//           reduced (prefers-reduced-motion: 0.8x speed, no shake, no parallax), images: [loaded <img>], sprites }
+//   game: { start(), pause(), resume(), destroy(), step(dt seconds), draw(), resize(), setTarget(y 0..100),
+//           state() -> { t, caught, lives, over, won, sleigh: { x, y }, gifts: [{ x, y, r }], obstacles: [...] },
+//           forceWin() }
+// World units: the stage is 100 units tall and (100 x aspect) wide; gifts cross it in the same time on any screen.
+//
+// Page: start screen (levels, prizes left from GET /game/status) → play (POST /game/start for a signed token) →
+// win: POST /game/clear { token, caught, ms } → { ticket }, kept in sessionStorage "tb_santa_ticket" as
+// { level, ticket, at } for the claim step, then the prize card. Claim my prize dispatches a cancelable
+// "santa:claim" event on document ({ detail: { level, ticket } }) and shows #claim-slot: the grown-up phone
+// gate (Task 6) listens for it and mounts itself there.
+// Counts: one /hit per level per browser session on play and on clear, { new: false, src: "play" | "clear",
+// land: "game", level }, same endpoint and format as visit.js.
+// Test hooks (?test=1): &seed=N (seeded RNG), &now=<ISO date> (mock clock), window.__sleigh.
+(function () {
+  'use strict';
+
+  // ---------------------------------------------------------------- engine
+  function mulberry32(a) {
+    return function () {
+      a |= 0; a = (a + 0x6D2B79F5) | 0;
+      var t = Math.imul(a ^ (a >>> 15), 1 | a);
+      t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+      return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+    };
+  }
+
+  // speed: screen widths per second the world scrolls (at least MINW units wide); spawnMs: one gift every spawnMs; jump: largest height change
+  // between two gifts in a row (small = easy to chain); obstacleMs: one chimney or cloud every obstacleMs;
+  // minMs: the run must last at least this long to count (the Worker's MIN_MS plus a little).
+  var LEVEL_CFG = Object.freeze({
+    1: Object.freeze({ level: 1, name: 'Warm-up', speed: 0.2, spawnMs: 1000, jump: 32, obstacles: false, obstacleMs: 0,
+      wind: false, snow: false, lives: Infinity, target: 10, seconds: 45, minMs: 10500, sway: 0 }),
+    2: Object.freeze({ level: 2, name: 'Chimney Dash', speed: 0.27, spawnMs: 1050, jump: 50, obstacles: true, obstacleMs: 1900,
+      wind: false, snow: false, lives: 3, target: 15, seconds: 45, minMs: 12500, sway: 3 }),
+    3: Object.freeze({ level: 3, name: 'Snowstorm', speed: 0.33, spawnMs: 1100, jump: 80, obstacles: true, obstacleMs: 1800,
+      wind: true, snow: true, lives: 3, target: 20, seconds: 50, minMs: 15500, sway: 5 }),
+  });
+
+  var STEER = 95;          // units per second the sleigh can climb or dive
+  var GIFT_R = 5.5;
+  var MINW = 150;          // narrow (phone) stages scroll as fast as one this wide, so obstacles are as far apart in time
+
+  function create(canvas, cfg, opts) {
+    opts = opts || {};
+    var rng = opts.seed != null && isFinite(opts.seed) ? mulberry32(Number(opts.seed)) : Math.random;
+    var reduced = !!opts.reduced, mul = reduced ? 0.8 : 1;
+    var ctx = canvas.getContext('2d');
+    var images = (opts.images || []).filter(function (im) { return im && im.complete && im.naturalWidth; });
+    var sp = opts.sprites || {};
+    var W = 160, H = 100, px = 1, dpr = 1;
+    var s = {
+      t: 0, caught: 0, lives: cfg.lives, over: false, won: false, running: false,
+      sleigh: { x: 30, y: 50, vy: 0, ty: 50, inv: 0, tilt: 0 },
+      gifts: [], obs: [], fx: [], flakes: [],
+      giftT: 0.4, obsT: cfg.obstacleMs ? 1.6 : 0, lastY: 50,
+      wind: { f: 0, from: 0, to: 0, peak: 0, next: 4, warn: 0 },
+      shake: 0, bg: 0,
+    };
+    var raf = 0, last = 0, keys = { up: false, down: false };
+
+    function resize() {
+      var r = canvas.getBoundingClientRect();
+      var cw = Math.max(1, r.width || canvas.clientWidth || 320), ch = Math.max(1, r.height || canvas.clientHeight || 200);
+      dpr = Math.min(2, window.devicePixelRatio || 1);
+      canvas.width = Math.round(cw * dpr); canvas.height = Math.round(ch * dpr);
+      px = ch / H; W = H * cw / ch;
+      s.sleigh.x = Math.max(24, W * 0.2);
+      draw();
+    }
+
+    function setTarget(y) { s.sleigh.ty = Math.max(6, Math.min(94, y)); }
+
+    // ---- spawning (all sim randomness from rng, visuals from Math.random) ----
+    function spawnGift() {
+      var y = 0, tries = 0;
+      do {
+        var lo = Math.max(10, s.lastY - cfg.jump), hi = Math.min(90, s.lastY + cfg.jump);
+        y = lo + rng() * (hi - lo);
+        tries++;
+      } while (tries < 12 && blocked(W + 8, y));
+      while (tries < 24 && blocked(W + 8, y)) { y = 10 + rng() * 80; tries++; }
+      s.lastY = y;
+      s.gifts.push({ x: W + 8, y0: y, y: y, r: GIFT_R, ph: rng() * 6.28, img: images.length ? images[Math.floor(Math.random() * images.length)] : null });
+    }
+    function blocked(x, y) {
+      // Keep each gift clear of the obstacles beside it (0.6 s of flight either side), so going for a gift
+      // never means flying into the chimney or cloud right next to it.
+      var reach = Math.max(20, 0.6 * cfg.speed * Math.max(W, MINW) * mul);
+      for (var i = 0; i < s.obs.length; i++) {
+        var o = s.obs[i], x0 = o.kind === 'chimney' ? o.x - 8 : o.x, x1 = o.kind === 'chimney' ? o.x + o.w + 6 : o.x + o.w;
+        if (x < x0 - reach || x > x1 + reach) continue;
+        if (y > o.top - 11 && y < o.bottom + 9) return true;
+      }
+      return false;
+    }
+    // Obstacles keep clear of the gifts already flying near where they appear (same reach as blocked()).
+    function spawnObstacle() {
+      var x = W + 20, reach = Math.max(20, 0.6 * cfg.speed * Math.max(W, MINW) * mul), near = [];
+      s.gifts.forEach(function (g) { if (g.x > x - 8 - reach && g.x < x + 34 + reach) near.push(g.y0); });
+      if (rng() < 0.55) {
+        var h = 30 + rng() * 26, lowest = Math.max.apply(null, near.concat([0]));   // chimney rising from a rooftop
+        h = Math.min(h, H - lowest - 11);
+        if (h < 22) return;
+        s.obs.push({ kind: 'chimney', x: x, w: 12, top: H - h, bottom: H, roof: H - h * 0.4 });
+      } else {
+        for (var i = 0; i < 6; i++) {                                                  // storm cloud
+          var cy = 14 + rng() * 46, ok = near.every(function (y) { return y < cy - 6 - 11 || y > cy + 6 + 9; });
+          if (ok) return void s.obs.push({ kind: 'cloud', x: x, w: 28, top: cy - 6, bottom: cy + 6, cy: cy, bob: rng() * 6.28 });
+        }
+      }
+    }
+
+    // ---- simulation ----
+    function step(dt) {
+      if (s.over) return;
+      dt = Math.min(dt, 0.05);
+      s.t += dt * 1000;
+      var vx = cfg.speed * Math.max(W, MINW) * mul, sl = s.sleigh;   // narrow (phone) stages scroll as if MINW wide
+
+      // steering
+      if (keys.up) setTarget(sl.ty - STEER * 1.1 * dt);
+      if (keys.down) setTarget(sl.ty + STEER * 1.1 * dt);
+      var want = Math.max(-STEER, Math.min(STEER, (sl.ty - sl.y) * 8));
+      sl.vy += (want - sl.vy) * Math.min(1, dt * 14);
+
+      // wind gusts (Snowstorm): a warning, then a push up or down for a second or two
+      var w = s.wind, sec = s.t / 1000;
+      if (cfg.wind) {
+        if (sec >= w.next && sec >= w.to) {
+          w.from = sec + 0.9; w.to = w.from + 1.6 + rng() * 1.0;
+          w.peak = (rng() < 0.5 ? -1 : 1) * (cfg.gust || 30) * (0.8 + rng() * 0.4);
+          w.next = w.to + 2.5 + rng() * 2.5;
+        }
+        w.warn = sec < w.from && w.from - sec < 0.9 ? w.peak : 0;
+        w.f = sec >= w.from && sec < w.to ? w.peak * Math.sin(Math.PI * (sec - w.from) / (w.to - w.from)) : 0;
+      }
+      sl.y = Math.max(6, Math.min(94, sl.y + (sl.vy + w.f) * dt));
+      sl.tilt = sl.vy * 0.004;
+      if (sl.inv > 0) sl.inv -= dt;
+
+      // spawn
+      s.giftT -= dt;
+      if (s.giftT <= 0) { spawnGift(); s.giftT += cfg.spawnMs / 1000 / mul; }
+      if (cfg.obstacles) {
+        s.obsT -= dt;
+        if (s.obsT <= 0) { spawnObstacle(); s.obsT += (cfg.obstacleMs / 1000) * (0.8 + rng() * 0.4) / mul; }
+      }
+
+      // move gifts, catch
+      var cx0 = sl.x - 14, cx1 = sl.x + 18, cy0 = sl.y - 9, cy1 = sl.y + 7;
+      for (var i = s.gifts.length - 1; i >= 0; i--) {
+        var g = s.gifts[i];
+        g.x -= vx * dt;
+        g.y0 += w.f * 0.5 * dt;
+        g.y = Math.max(8, Math.min(92, g.y0 + (cfg.sway ? cfg.sway * Math.sin(sec * 2.2 + g.ph) : 0)));
+        var dx = Math.max(cx0 - g.x, 0, g.x - cx1), dy = Math.max(cy0 - g.y, 0, g.y - cy1);
+        if (dx * dx + dy * dy < g.r * g.r) {
+          s.gifts.splice(i, 1); s.caught++;
+          burst(g.x, g.y, ['#FFC63A', '#FF6B2C', '#FFF8F0'], 10);
+          s.fx.push({ kind: 'plus', x: g.x, y: g.y - 4, life: 0.7 });
+          if (opts.onCaught) opts.onCaught(s.caught);
+        } else if (g.x < -10) s.gifts.splice(i, 1);
+      }
+
+      // move obstacles, crash
+      var bx0 = sl.x - 10, bx1 = sl.x + 13, by0 = sl.y - 3, by1 = sl.y + 4;
+      for (var j = s.obs.length - 1; j >= 0; j--) {
+        var o = s.obs[j];
+        o.x -= vx * dt;
+        if (o.kind === 'cloud') { o.cy += Math.sin(sec * 1.5 + o.bob) * 4 * dt; o.top = o.cy - 6; o.bottom = o.cy + 6; }
+        if (o.x + o.w < -30) { s.obs.splice(j, 1); continue; }
+        if (sl.inv > 0) continue;
+        var hit;
+        if (o.kind === 'chimney') {
+          hit = (bx1 > o.x + 1 && bx0 < o.x + o.w - 1 && by1 > o.top + 2) ||
+            (bx1 > o.x - 8 && bx0 < o.x + o.w + 6 && by1 > o.roof);
+        } else {
+          hit = bx1 > o.x + 5 && bx0 < o.x + o.w - 5 && by1 > o.cy - 3.5 && by0 < o.cy + 3.5;   // forgiving: the fluffy edge doesn't count
+        }
+        if (hit) {
+          sl.inv = 1.5;
+          if (s.lives !== Infinity) s.lives--;
+          if (!reduced) s.shake = 0.35;
+          burst(sl.x + 6, sl.y, ['#FFFFFF', '#C9CCE6'], 14);
+          if (opts.onCrash) opts.onCrash(s.lives);
+          if (s.lives <= 0) return end(false, 'crash');
+        }
+      }
+
+      // visuals only
+      if (!reduced) s.bg += vx * dt;
+      if (s.shake > 0) s.shake -= dt;
+      for (var k = s.fx.length - 1; k >= 0; k--) {
+        var f = s.fx[k]; f.life -= dt;
+        if (f.vx != null) { f.x += f.vx * dt; f.y += f.vy * dt; f.vy += 30 * dt; }
+        else f.y -= 10 * dt;
+        if (f.life <= 0) s.fx.splice(k, 1);
+      }
+      if (cfg.snow) snow(dt, vx);
+
+      if (opts.onTick) opts.onTick({ ms: s.t, caught: s.caught, lives: s.lives });
+      if (s.caught >= cfg.target && s.t >= cfg.minMs) return end(true, 'target');
+      if (s.t >= cfg.seconds * 1000) return end(s.caught >= cfg.target, 'time');
+    }
+
+    function burst(x, y, colors, n) {
+      for (var i = 0; i < n; i++) {
+        var a = Math.random() * 6.28, v = 10 + Math.random() * 18;
+        s.fx.push({ x: x, y: y, vx: Math.cos(a) * v, vy: Math.sin(a) * v - 6, life: 0.5 + Math.random() * 0.3, c: colors[i % colors.length] });
+      }
+    }
+    function snow(dt, vx) {
+      while (s.flakes.length < 70) s.flakes.push({ x: Math.random() * (W + 20), y: Math.random() * H, r: 0.4 + Math.random() * 1.1, v: 0.4 + Math.random() });
+      for (var i = 0; i < s.flakes.length; i++) {
+        var f = s.flakes[i];
+        f.x -= vx * f.v * 0.9 * dt; f.y += (8 + s.wind.f * 0.8) * f.v * dt;
+        if (f.x < -2) f.x += W + 4; if (f.y > H + 2) f.y -= H + 4; if (f.y < -2) f.y += H + 4;
+      }
+    }
+
+    function end(won, reason) {
+      if (s.over) return;
+      s.over = true; s.won = won; s.running = false;
+      cancelAnimationFrame(raf);
+      draw();
+      if (opts.onEnd) opts.onEnd({ won: won, caught: s.caught, ms: Math.round(s.t), reason: reason });
+    }
+
+    // ---- drawing ----
+    var stars = [];
+    (function () { var r = mulberry32(7); for (var i = 0; i < 60; i++) stars.push({ x: r(), y: r() * 0.6, s: 0.2 + r() * 0.5 }); })();
+    var town = [];
+    (function () { var r = mulberry32(11); var x = 0; while (x < 400) { var w = 10 + r() * 14; town.push({ x: x, w: w, h: 5 + r() * 11, win: r() }); x += w + 1 + r() * 4; } })();
+
+    function draw() {
+      var c = ctx;
+      c.setTransform(dpr * px, 0, 0, dpr * px, 0, 0);
+      var sx = 0, sy = 0;
+      if (s.shake > 0) { sx = (Math.random() - 0.5) * 2.4; sy = (Math.random() - 0.5) * 2.4; }
+      c.save(); c.translate(sx, sy);
+      // sky
+      var g = c.createLinearGradient(0, 0, 0, H);
+      g.addColorStop(0, '#161838'); g.addColorStop(1, '#2D3166');
+      c.fillStyle = g; c.fillRect(-4, -4, W + 8, H + 8);
+      c.fillStyle = '#FFF8F0';
+      stars.forEach(function (st) { c.globalAlpha = 0.5 + st.s; c.fillRect(st.x * W, st.y * H, st.s, st.s); });
+      c.globalAlpha = 1;
+      c.fillStyle = 'rgba(255,243,196,.12)'; c.beginPath(); c.arc(W * 0.82, 14, 11, 0, 6.29); c.fill();
+      c.fillStyle = '#FFF3C4'; c.beginPath(); c.arc(W * 0.82, 14, 6.5, 0, 6.29); c.fill();
+      c.fillStyle = 'rgba(214,205,170,.6)'; c.beginPath(); c.arc(W * 0.82 - 2, 12.5, 1.4, 0, 6.29); c.arc(W * 0.82 + 2.2, 16, 1, 0, 6.29); c.fill();
+      // far town (parallax)
+      var off = (s.bg * 0.25) % 400;
+      c.fillStyle = '#1E2148';
+      for (var rep = 0; rep * 400 - off < W + 40; rep++) {
+        town.forEach(function (b) {
+          var x = rep * 400 + b.x - off; if (x > W || x + b.w < 0) return;
+          c.fillRect(x, H - 8 - b.h, b.w, b.h + 8);
+          c.beginPath(); c.moveTo(x - 1, H - 8 - b.h); c.lineTo(x + b.w / 2, H - 14 - b.h); c.lineTo(x + b.w + 1, H - 8 - b.h); c.fill();
+          if (b.win > 0.3) { c.fillStyle = '#FFC63A'; c.fillRect(x + b.w * 0.3, H - 4 - b.h, 2, 2.4); if (b.win > 0.6) c.fillRect(x + b.w * 0.6, H - 4 - b.h, 2, 2.4); c.fillStyle = '#1E2148'; }
+        });
+      }
+      c.fillStyle = '#E8ECF7'; c.fillRect(-4, H - 5, W + 8, 10);
+      // obstacles
+      s.obs.forEach(function (o) {
+        if (o.kind === 'chimney') {
+          var hx = o.x - 10, hw = o.w + 18;
+          if (sp.chimney) c.drawImage(sp.chimney, o.x - 1, o.top - 3, o.w + 2, (o.w + 2) * 160 / 60);
+          else { c.fillStyle = '#B5483A'; c.fillRect(o.x, o.top, o.w, H - o.top); }
+          c.fillStyle = '#3A3D63'; c.fillRect(hx, o.roof + 4, hw, H - o.roof);
+          c.fillStyle = '#5B2C3A'; c.beginPath(); c.moveTo(hx - 3, o.roof + 5); c.lineTo(hx + hw / 2, o.roof - 3); c.lineTo(hx + hw + 3, o.roof + 5); c.fill();
+          c.fillStyle = '#FFFFFF'; c.beginPath(); c.moveTo(hx - 3, o.roof + 5); c.lineTo(hx + hw / 2, o.roof - 3); c.lineTo(hx + hw + 3, o.roof + 5); c.lineTo(hx + hw / 2, o.roof); c.fill();
+          c.fillStyle = '#FFC63A'; c.fillRect(hx + 4, o.roof + 9, 4, 4); c.fillRect(hx + hw - 8, o.roof + 9, 4, 4);
+          if (!reduced) { c.fillStyle = 'rgba(255,248,240,.25)'; var ph = s.t / 400; for (var q = 0; q < 3; q++) { c.beginPath(); c.arc(o.x + o.w / 2 + Math.sin(ph + q) * 2, o.top - 4 - q * 4 - (ph % 1) * 4, 2 + q, 0, 6.29); c.fill(); } }
+        } else if (sp.cloud) c.drawImage(sp.cloud, o.x, o.cy - 8, o.w, o.w / 2 + 2);
+        else { c.fillStyle = '#4A4F7E'; c.fillRect(o.x, o.top, o.w, o.bottom - o.top); }
+      });
+      // gifts
+      s.gifts.forEach(function (gf) {
+        c.save(); c.translate(gf.x, gf.y);
+        c.fillStyle = '#FFC63A'; c.beginPath(); c.arc(0, 0, gf.r + 0.9, 0, 6.29); c.fill();
+        c.fillStyle = '#FFFFFF'; c.beginPath(); c.arc(0, 0, gf.r, 0, 6.29); c.fill();
+        if (gf.img) { c.save(); c.beginPath(); c.arc(0, 0, gf.r - 0.3, 0, 6.29); c.clip(); c.drawImage(gf.img, -gf.r, -gf.r, gf.r * 2, gf.r * 2); c.restore(); }
+        else { c.fillStyle = '#FF6B2C'; c.fillRect(-3.5, -3, 7, 6); c.fillStyle = '#FFC63A'; c.fillRect(-0.8, -3, 1.6, 6); }
+        c.fillStyle = '#FF6B2C';
+        c.beginPath(); c.ellipse(-1.8, -gf.r - 0.6, 1.8, 1.1, -0.5, 0, 6.29); c.ellipse(1.8, -gf.r - 0.6, 1.8, 1.1, 0.5, 0, 6.29); c.fill();
+        c.restore();
+      });
+      // sleigh
+      var sl = s.sleigh;
+      if (!(sl.inv > 0 && Math.floor(sl.inv * 10) % 2)) {
+        c.save(); c.translate(sl.x, sl.y); c.rotate(sl.tilt);
+        if (sp.sleigh) c.drawImage(sp.sleigh, -15, -10, 36, 18);
+        else { c.fillStyle = '#C8102E'; c.fillRect(-12, -4, 27, 9); }
+        c.restore();
+      }
+      // effects
+      s.fx.forEach(function (f) {
+        if (f.kind === 'plus') {
+          c.globalAlpha = Math.max(0, f.life / 0.7); c.fillStyle = '#FFC63A'; c.font = '700 6px Fredoka, system-ui, sans-serif'; c.textAlign = 'center';
+          c.fillText('+1', f.x, f.y); c.globalAlpha = 1;
+        } else { c.globalAlpha = Math.max(0, Math.min(1, f.life * 2)); c.fillStyle = f.c; c.fillRect(f.x - 0.6, f.y - 0.6, 1.2, 1.2); c.globalAlpha = 1; }
+      });
+      // snowstorm: flakes and a white-out on the far side
+      if (cfg.snow) {
+        c.fillStyle = '#FFFFFF';
+        s.flakes.forEach(function (f) { c.globalAlpha = 0.85; c.beginPath(); c.arc(f.x, f.y, f.r, 0, 6.29); c.fill(); });
+        c.globalAlpha = 1;
+        var fog = c.createLinearGradient(W * 0.55, 0, W, 0);
+        fog.addColorStop(0, 'rgba(232,236,247,0)'); fog.addColorStop(1, 'rgba(232,236,247,.72)');
+        c.fillStyle = fog; c.fillRect(W * 0.55, -4, W * 0.45 + 4, H + 8);
+      }
+      // wind warning arrows
+      var wv = s.wind.warn || s.wind.f;
+      if (cfg.wind && wv) {
+        c.globalAlpha = s.wind.warn ? 0.55 + 0.45 * Math.sin(s.t / 60) : 0.5;
+        c.strokeStyle = '#FFF8F0'; c.lineWidth = 1.6; c.lineCap = 'round';
+        var dir = wv > 0 ? 1 : -1, ax = W * 0.5;
+        for (var m = -1; m <= 1; m++) {
+          var x = ax + m * 12, y = 50 - dir * 8;
+          c.beginPath(); c.moveTo(x, y); c.lineTo(x, y + dir * 14); c.moveTo(x - 3.5, y + dir * 10); c.lineTo(x, y + dir * 14); c.lineTo(x + 3.5, y + dir * 10); c.stroke();
+        }
+        c.globalAlpha = 1;
+      }
+      c.restore();
+    }
+
+    // ---- loop and input ----
+    function frame(ts) {
+      if (!s.running) return;
+      var dt = last ? (ts - last) / 1000 : 0;
+      last = ts;
+      step(dt);
+      draw();
+      if (s.running) raf = requestAnimationFrame(frame);
+    }
+    function pointerY(e) { var r = canvas.getBoundingClientRect(); return ((e.clientY - r.top) / r.height) * H; }
+    function onPointer(e) {
+      if (e.pointerType === 'mouse' || e.buttons || e.type === 'pointerdown') setTarget(pointerY(e));
+      if (e.type === 'pointerdown' && canvas.setPointerCapture) { try { canvas.setPointerCapture(e.pointerId); } catch (_) { /* fine */ } }
+    }
+    function onKey(e) {
+      var down = e.type === 'keydown', k = e.key;
+      if (k === 'ArrowUp' || k === 'w' || k === 'W') { keys.up = down; e.preventDefault(); }
+      else if (k === 'ArrowDown' || k === 's' || k === 'S') { keys.down = down; e.preventDefault(); }
+    }
+    canvas.addEventListener('pointerdown', onPointer);
+    canvas.addEventListener('pointermove', onPointer);
+    window.addEventListener('keydown', onKey);
+    window.addEventListener('keyup', onKey);
+
+    resize();
+    return {
+      start: function () { if (s.over || s.running) return; s.running = true; last = 0; if (!opts.manual) raf = requestAnimationFrame(frame); },
+      pause: function () { if (!s.running) return; s.running = false; cancelAnimationFrame(raf); keys.up = keys.down = false; },
+      resume: function () { if (s.over || s.running) return; s.running = true; last = 0; if (!opts.manual) raf = requestAnimationFrame(frame); },
+      destroy: function () {
+        s.running = false; s.over = true; cancelAnimationFrame(raf);
+        canvas.removeEventListener('pointerdown', onPointer); canvas.removeEventListener('pointermove', onPointer);
+        window.removeEventListener('keydown', onKey); window.removeEventListener('keyup', onKey);
+      },
+      step: step, draw: draw, resize: resize, setTarget: setTarget,
+      isRunning: function () { return s.running; },
+      state: function () {
+        return {
+          t: s.t, caught: s.caught, lives: s.lives, over: s.over, won: s.won, W: W, H: H,
+          sleigh: { x: s.sleigh.x, y: s.sleigh.y },
+          gifts: s.gifts.map(function (g) { return { x: g.x, y: g.y, r: g.r }; }),
+          obstacles: s.obs.map(function (o) { return { kind: o.kind, x: o.x, w: o.w, top: o.top, bottom: o.bottom }; }),
+        };
+      },
+      forceWin: function () { if (s.over) return; s.caught = Math.max(s.caught, cfg.target); s.t = Math.max(s.t, cfg.minMs); end(true, 'target'); },
+    };
+  }
+
+  window.SleighGame = Object.freeze({ LEVEL_CFG: LEVEL_CFG, create: create });
+
+  // ---------------------------------------------------------------- page
+  var R = window.SantaRules;
+  var app = document.getElementById('app');
+  if (!app || !R) return;
+
+  var Q = new URLSearchParams(location.search);
+  var TEST = Q.get('test') === '1';
+  var SEED = TEST && Q.get('seed') != null ? Number(Q.get('seed')) : null;
+  var NOW0 = TEST && Q.get('now') ? Date.parse(Q.get('now')) : NaN, T0 = Date.now();
+  var now = function () { return isFinite(NOW0) ? NOW0 + (Date.now() - T0) : Date.now(); };
+  var REDUCED = window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches;
+  var me = document.currentScript || document.querySelector('script[data-api]');
+  var API = (me && me.dataset.api) || '';
+  var TICKET_KEY = 'tb_santa_ticket', PROGRESS_KEY = 'tb_santa_progress', HITS_KEY = 'tb_santa_hits';
+  var LV = {}; R.LEVELS.forEach(function (l) { LV[l.level] = l; });
+
+  var $ = function (id) { return document.getElementById(id); };
+  var screens = ['screen-start', 'screen-play', 'screen-win', 'screen-lose', 'screen-closed'];
+  var status = null, giftList = [], giftImgs = [], sprites = {}, game = null, run = null;
+  var rupee = function (n) { return '₹' + Number(n).toLocaleString('en-IN'); };
+
+  function show(id) {
+    screens.forEach(function (s) { $(s).hidden = s !== id; });
+    window.scrollTo(0, 0);
+  }
+  function say(t) { $('live').textContent = t; }
+  function store(k, v) { try { if (v == null) sessionStorage.removeItem(k); else sessionStorage.setItem(k, v); } catch (_) { /* private mode */ } }
+  function progress() { try { return Math.max(0, Math.min(3, Number(localStorage.getItem(PROGRESS_KEY)) || 0)); } catch (_) { return 0; } }
+  function setProgress(n) { try { if (n > progress()) localStorage.setItem(PROGRESS_KEY, String(n)); } catch (_) { /* fine */ } }
+
+  // Window: 20–31 Dec IST (santa-rules.js), checked on every action, so a tab left open past the end closes.
+  function windowState() {
+    var day = R.istDay(now());
+    return day < R.WINDOW.from ? 'before' : day > R.WINDOW.to ? 'after' : 'open';
+  }
+  function showClosed(which) {
+    if (game) { game.destroy(); game = null; }
+    if (which === 'before') {
+      $('closed-title').textContent = "Santa's sleigh takes off on 20 December";
+      $('closed-text').textContent = 'Come back then to fly, catch gifts and win money off your order. The shop is open now.';
+    } else {
+      $('closed-title').textContent = 'See you next Christmas';
+      $('closed-text').textContent = "Santa's sleigh is resting until next year. Thank you for flying with us! The shop is open all year round.";
+    }
+    show('screen-closed');
+  }
+  function guard() { var w = windowState(); if (w !== 'open') { showClosed(w); return false; } return true; }
+
+  function api(path, body) {
+    var o = body ? { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) } : {};
+    return fetch(API + path, o).then(function (r) {
+      return r.json().catch(function () { return {}; }).then(function (j) { return { status: r.status, ok: r.ok, body: j || {} }; });
+    });
+  }
+  function hit(kind, level) {
+    if (!API || (navigator.webdriver && !TEST)) return;
+    var seen = {}; try { seen = JSON.parse(sessionStorage.getItem(HITS_KEY) || '{}') || {}; } catch (_) { /* fine */ }
+    if (seen[kind + level]) return;
+    seen[kind + level] = 1; store(HITS_KEY, JSON.stringify(seen));
+    fetch(API + '/hit', { method: 'POST', keepalive: true, headers: { 'content-type': 'text/plain' },
+      body: JSON.stringify({ new: false, src: kind, land: 'game', level: level }) }).catch(function () {});
+  }
+
+  // ---- start screen ----
+  function levelCopy(n) {
+    var c = LEVEL_CFG[n];
+    return 'Catch ' + c.target + ' gifts in ' + c.seconds + ' seconds' + (n === 2 ? '. Dodge chimneys and clouds.' : n === 3 ? '. Wind and snow!' : '.');
+  }
+  function renderLevels() {
+    var ol = $('levels'), done = progress();
+    ol.textContent = '';
+    [1, 2, 3].forEach(function (n) {
+      var l = LV[n], c = LEVEL_CFG[n], li = document.createElement('li'), locked = n > done + 1;
+      li.className = 'card level' + (locked ? ' locked' : '') + (n <= done ? ' cleared' : '');
+      li.dataset.level = n;
+      var left = status && status.left ? status.left[n] : null;
+      li.innerHTML =
+        '<div class="lv-head"><span class="lv-num">' + n + '</span><div><p class="label">Level ' + n + (n <= done ? ' · cleared' : '') + '</p>' +
+        '<h2 class="lv-name">' + c.name + '</h2></div></div>' +
+        '<p class="lv-goal">' + levelCopy(n) + '</p>' +
+        '<p class="chip">' + rupee(l.amount) + ' off orders of ' + rupee(l.min) + '+</p>' +
+        '<p class="left" data-left="' + n + '"></p>' +
+        '<button class="btn ' + (locked ? 'btn-2' : 'btn-go') + '" type="button" data-play="' + n + '"' + (locked ? ' disabled' : '') + '>' +
+        (locked ? 'Clear level ' + (n - 1) + ' first' : n <= done ? 'Play again' : 'Play') + '</button>';
+      var lp = li.querySelector('.left');
+      if (left == null) lp.hidden = true;
+      else if (left <= 0) { lp.textContent = 'Prizes for this level are all claimed'; lp.classList.add('out'); }
+      else lp.textContent = left + (left === 1 ? ' prize left' : ' prizes left');
+      ol.appendChild(li);
+    });
+  }
+  app.addEventListener('click', function (e) {
+    var b = e.target.closest('[data-play]');
+    if (b && !b.disabled) play(Number(b.dataset.play));
+  });
+
+  function renderGiftRow() {
+    var row = $('gift-row');
+    row.textContent = '';
+    giftImgs.slice(0, 6).forEach(function (im) {
+      var i = document.createElement('img');
+      i.src = im.src; i.alt = im.alt; i.width = 64; i.height = 64; i.loading = 'lazy';
+      row.appendChild(i);
+    });
+  }
+
+  // ---- play ----
+  function hearts(n) {
+    var el = $('hud-lives');
+    if (n === Infinity) { el.hidden = true; return; }
+    el.hidden = false; el.textContent = '';
+    for (var i = 0; i < LEVEL_CFG[run.level].lives; i++) {
+      var h = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+      h.setAttribute('viewBox', '0 0 24 24'); h.setAttribute('class', 'heart' + (i < n ? '' : ' lost'));
+      h.innerHTML = '<path d="M12 21s-7.5-4.6-9.6-9.3C.9 8.2 3 4.5 6.6 4.5c2.2 0 3.9 1.3 5.4 3.2 1.5-1.9 3.2-3.2 5.4-3.2 3.6 0 5.7 3.7 4.2 7.2C19.5 16.4 12 21 12 21z"/>';
+      el.appendChild(h);
+    }
+    el.setAttribute('aria-label', n + ' lives left');
+  }
+  function bump(el) { if (REDUCED) return; el.classList.remove('bump'); void el.offsetWidth; el.classList.add('bump'); }
+
+  function play(level) {
+    if (!guard()) return;
+    if (game) { game.destroy(); game = null; }
+    var cfg = LEVEL_CFG[level];
+    run = { level: level, token: null, tokenP: null, ended: false };
+    show('screen-play');
+    $('hud-caught').textContent = '0'; $('hud-target').textContent = cfg.target;
+    $('hud-time').textContent = cfg.seconds;
+    hearts(cfg.lives);
+    $('stage-tip').textContent = level === 1 ? 'Catch the gifts as they fly in!' : level === 2 ? 'Dodge the chimneys and storm clouds.' : 'Arrows mean wind is coming. Hold on tight!';
+    $('paused').hidden = true; $('tada').hidden = true;
+    var thisRun = run;
+    run.tokenP = api('/game/start', { level: level }).then(function (r) {
+      if (r.status === 410) { thisRun.closed = true; return null; }
+      thisRun.token = r.ok && r.body.token ? r.body.token : null;
+      return thisRun.token;
+    }, function () { return null; });
+    hit('play', level);
+    var lastSec = -1;
+    game = create($('game'), cfg, {
+      seed: SEED, reduced: REDUCED, images: giftImgs, sprites: sprites,
+      onCaught: function (n) { $('hud-caught').textContent = n; bump($('hud-caught').parentNode); },
+      onCrash: function (n) { hearts(n); },
+      onTick: function (t) {
+        var left = Math.max(0, Math.ceil(cfg.seconds - t.ms / 1000));
+        if (left !== lastSec) { lastSec = left; $('hud-time').textContent = left; }
+      },
+      onEnd: function (res) { onEnd(thisRun, res); },
+    });
+    countdown(function () { if (game && run === thisRun && !thisRun.ended) game.start(); });
+  }
+
+  function countdown(done) {
+    var el = $('countdown'), n = 3;
+    $('count-tip').textContent = matchMedia('(pointer: coarse)').matches ? 'Drag up and down to steer' : 'Move the mouse or press ↑ ↓ to steer';
+    el.hidden = false;
+    (function tick() {
+      if (!run || run.ended) { el.hidden = true; return; }
+      $('count-num').textContent = n > 0 ? n : 'Go!';
+      if (n < 0) { el.hidden = true; return done(); }
+      n--;
+      setTimeout(tick, TEST ? 120 : 650);
+    })();
+  }
+
+  function onEnd(thisRun, res) {
+    thisRun.ended = true;
+    thisRun.res = res;
+    $('countdown').hidden = true;
+    if (!res.won) return lose(thisRun, res);
+    setProgress(thisRun.level);
+    hit('clear', thisRun.level);
+    say('Level ' + thisRun.level + ' cleared! TADA!');
+    $('tada').hidden = false;
+    setTimeout(function () { if (run === thisRun) claimTicket(thisRun); }, TEST ? 50 : 1100);
+  }
+
+  function lose(thisRun, res) {
+    var cfg = LEVEL_CFG[thisRun.level];
+    $('lose-kicker').textContent = 'Level ' + thisRun.level + ' · ' + cfg.name;
+    $('lose-title').textContent = res.reason === 'crash' ? 'Bump! Out of lives' : 'So close!';
+    $('lose-text').textContent = 'You caught ' + res.caught + ' of ' + cfg.target + ' gifts. Have another go!';
+    show('screen-lose');
+    say($('lose-title').textContent + ' ' + $('lose-text').textContent);
+  }
+
+  // POST /game/clear → ticket (sessionStorage) → prize card.
+  function claimTicket(thisRun) {
+    if (!guard()) return;
+    var res = thisRun.res;
+    thisRun.tokenP.then(function (token) {
+      if (thisRun.closed) return showClosed(windowState() === 'before' ? 'before' : 'after');
+      if (!token) return prize(thisRun, 'offline');
+      return api('/game/clear', { token: token, caught: res.caught, ms: res.ms }).then(function (r) {
+        if (r.ok && r.body.ticket) {
+          thisRun.ticket = r.body.ticket;
+          store(TICKET_KEY, JSON.stringify({ level: thisRun.level, ticket: r.body.ticket, at: Date.now() }));
+          return prize(thisRun, 'ok');
+        }
+        return prize(thisRun, r.status >= 500 ? 'retry' : 'nocount');
+      }, function () { return prize(thisRun, 'retry'); });
+    });
+  }
+
+  function prize(thisRun, how) {
+    var n = thisRun.level, l = LV[n], soldOut = !!(status && status.left && status.left[n] <= 0);
+    if (game) { game.destroy(); game = null; }
+    var card = $('prize');
+    card.dataset.level = n;
+    card.dataset.state = how;
+    $('prize-kicker').textContent = 'Level ' + n + ' cleared';
+    $('prize-amount').textContent = rupee(l.amount) + ' off';
+    $('prize-title').textContent = 'You unlocked ' + rupee(l.amount) + ' off orders of ' + rupee(l.min) + '+';
+    $('prize-copy').textContent = n < 3 ? 'Stop here and keep ' + rupee(l.amount) + ' off, or play on for more. TADA!'
+      : 'You flew through the snowstorm! The biggest prize is yours. TADA!';
+    var note = $('prize-note'), ok = how === 'ok' && !soldOut;
+    note.hidden = ok;
+    note.textContent = how === 'offline' ? "We couldn't reach Santa's workshop, so this win can't be checked. Please connect to the internet and play again."
+      : how === 'retry' ? "We couldn't reach Santa's workshop. Check your internet and try again."
+      : how === 'nocount' ? "That run didn't count. Please play the level again."
+      : soldOut ? 'Prizes for this level are all claimed.' : '';
+    $('prize-one').hidden = !ok;
+    $('claim').hidden = !ok;
+    $('retry-clear').hidden = how !== 'retry';
+    $('next-level').hidden = n >= 3;
+    $('win-levels').hidden = !(n >= 3 || how === 'offline' || how === 'nocount');
+    $('claim-slot').hidden = true;
+    show('screen-win');
+    card.classList.remove('enter'); void card.offsetWidth; card.classList.add('enter');
+    if (ok && !REDUCED) confetti();
+    say($('prize-title').textContent);
+  }
+
+  // ---- confetti (≤ 40 pieces, 900 ms) ----
+  function confetti() {
+    var box = $('confetti'), colors = ['#FFC63A', '#FF6B2C', '#FFF8F0', '#D9A21F'];
+    box.textContent = '';
+    for (var i = 0; i < 36; i++) {
+      var p = document.createElement('i');
+      p.style.left = (5 + Math.random() * 90) + '%';
+      p.style.background = colors[i % colors.length];
+      p.style.setProperty('--dx', (Math.random() * 160 - 80).toFixed(0) + 'px');
+      p.style.setProperty('--r', (Math.random() * 720 - 360).toFixed(0) + 'deg');
+      p.style.animationDelay = (Math.random() * 120).toFixed(0) + 'ms';
+      box.appendChild(p);
+    }
+    setTimeout(function () { box.textContent = ''; }, 1300);
+  }
+
+  // ---- buttons ----
+  $('claim').addEventListener('click', function () {
+    if (!guard()) return;
+    var t = null; try { t = JSON.parse(sessionStorage.getItem(TICKET_KEY) || 'null'); } catch (_) { /* fine */ }
+    var ev = new CustomEvent('santa:claim', { cancelable: true, detail: { level: t ? t.level : run && run.level, ticket: t ? t.ticket : null } });
+    document.dispatchEvent(ev);
+    $('claim-slot').hidden = false;
+  });
+  $('retry-clear').addEventListener('click', function () { if (run) claimTicket(run); });
+  $('next-level').addEventListener('click', function () { play(Math.min(3, Number($('prize').dataset.level) + 1)); });
+  function toLevels() { if (game) { game.destroy(); game = null; } run = null; if (guard()) { renderLevels(); show('screen-start'); } }
+  $('win-levels').addEventListener('click', toLevels);
+  $('lose-levels').addEventListener('click', toLevels);
+  $('quit-btn').addEventListener('click', toLevels);
+  $('again-btn').addEventListener('click', function () { play(run ? run.level : 1); });
+  function pause() { if (game && game.isRunning()) { game.pause(); $('paused').hidden = false; } }
+  function resume() { if (!guard()) return; $('paused').hidden = true; if (game) game.resume(); }
+  $('pause-btn').addEventListener('click', pause);
+  $('resume-btn').addEventListener('click', resume);
+  document.addEventListener('visibilitychange', function () { if (document.hidden) pause(); });
+  window.addEventListener('keydown', function (e) { if ((e.key === 'Escape' || e.key === 'p' || e.key === 'P') && !$('screen-play').hidden) { if ($('paused').hidden) pause(); else resume(); } });
+  window.addEventListener('resize', function () { if (game) game.resize(); });
+
+  // ---- load: sprites, gift photos (xmas-gifts.json), prizes left ----
+  function loadImg(src, alt) {
+    return new Promise(function (ok) {
+      var im = new Image(); im.decoding = 'async'; im.alt = alt || '';
+      im.onload = function () { ok(im); }; im.onerror = function () { ok(null); };
+      im.src = src;
+    });
+  }
+  function shuffle(a, r) { for (var i = a.length - 1; i > 0; i--) { var j = Math.floor(r() * (i + 1)), t = a[i]; a[i] = a[j]; a[j] = t; } return a; }
+
+  ['sleigh', 'cloud', 'chimney'].forEach(function (k) { loadImg('img/xmas/' + k + '.svg').then(function (im) { if (im) sprites[k] = im; }); });
+
+  var w0 = windowState();
+  if (w0 !== 'open') { showClosed(w0); return; }
+  renderLevels();
+
+  fetch('xmas-gifts.json').then(function (r) { return r.json(); }).then(function (j) {
+    giftList = (j && j.gifts) || [];
+    var pick = shuffle(giftList.slice(), SEED != null ? mulberry32(SEED) : Math.random).slice(0, 10);
+    return Promise.all(pick.map(function (g) { return loadImg(g.img, g.name); }));
+  }).then(function (ims) { giftImgs = ims.filter(Boolean); renderGiftRow(); }).catch(function () { /* plain boxes instead */ });
+
+  if (API) api('/game/status').then(function (r) {
+    if (!r.ok) return;
+    status = r.body;
+    if (status.open === false) { var w = windowState(); return showClosed(w === 'before' ? 'before' : 'after'); }
+    if ($('screen-start').hidden === false) renderLevels();
+  }, function () { /* offline: play anyway, counts hidden */ });
+
+  if (TEST) {
+    window.__sleigh = {
+      forceWin: function () { if (game) game.forceWin(); },
+      game: function () { return game; },
+      state: function () { return game ? game.state() : null; },
+      giftSrcs: function () { return giftImgs.map(function (im) { return im.src; }); },
+      giftList: function () { return giftList; },
+      now: now, cfg: LEVEL_CFG, TICKET_KEY: TICKET_KEY,
+    };
+  }
+})();

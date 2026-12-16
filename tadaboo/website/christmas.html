@@ -1,0 +1,117 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="color-scheme" content="light dark">
+<title>Santa's Sleigh Run · TadaBoo Christmas game</title>
+<meta name="description" content="Fly Santa's sleigh, catch TadaBoo gifts and win money off your order. A free Christmas game for kids and grown-ups, 20 to 31 December.">
+<link rel="canonical" href="https://www.tadaboo.com/christmas">
+<link rel="icon" type="image/png" sizes="48x48" href="favicon.png">
+<link rel="apple-touch-icon" href="img/apple-touch-icon.png">
+<meta property="og:title" content="Santa's Sleigh Run · TadaBoo">
+<meta property="og:description" content="Catch the gifts, clear a level, win money off your TadaBoo order.">
+<meta property="og:image" content="https://www.tadaboo.com/img/og-share.jpg">
+<link rel="stylesheet" href="fonts/fonts.css">
+<link rel="stylesheet" href="christmas.css">
+<script src="santa-rules.js" defer></script>
+<script src="christmas.js" data-api="https://tadaboo-orders.bsharma-04.workers.dev" defer></script>
+<script src="visit.js" data-hit="https://tadaboo-orders.bsharma-04.workers.dev/hit" defer></script>
+</head>
+<body>
+<header class="top">
+  <a class="wm" href="/"><span class="t">TADA</span><span class="s">✦</span>BOO</a>
+  <a class="toplink" href="/">Shop</a>
+</header>
+
+<main id="app">
+  <!-- Start: pick a level -->
+  <section id="screen-start" class="screen" aria-labelledby="title">
+    <div class="hero">
+      <img class="hero-sleigh" src="img/xmas/sleigh.svg" alt="" width="240" height="120">
+      <h1 id="title">Santa's Sleigh Run</h1>
+      <p class="lede">Fly Santa's sleigh. Catch the TadaBoo gifts. Win money off your order!</p>
+    </div>
+    <div class="gift-row" id="gift-row" aria-label="Gifts you can catch"></div>
+    <ol class="levels" id="levels"></ol>
+    <div class="card how">
+      <h2 class="label">How to play</h2>
+      <p>Drag your finger up and down, move the mouse, or use the ↑ ↓ keys. Catch the gifts, dodge chimneys and storm clouds.</p>
+      <p class="muted">No phone number needed to play. Play as many times as you like.</p>
+    </div>
+  </section>
+
+  <!-- Play -->
+  <section id="screen-play" class="screen" hidden>
+    <div class="hud" id="hud">
+      <span class="pill pill-gifts"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="9" width="18" height="12" rx="2" fill="#FF6B2C"/><rect x="2" y="7" width="20" height="4" rx="1.5" fill="#FFC63A"/><rect x="10.5" y="7" width="3" height="14" fill="#FFF8F0"/><path d="M12 7C9 2 5 4 8 7M12 7c3-5 7-3 4 0" stroke="#FFC63A" stroke-width="2" fill="none"/></svg><b id="hud-caught">0</b>/<span id="hud-target">10</span></span>
+      <span class="pill pill-time"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="13" r="8.5" fill="none" stroke="currentColor" stroke-width="2.5"/><path d="M12 8.5V13l3 2M9.5 2.5h5" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" fill="none"/></svg><b id="hud-time">45</b>s</span>
+      <span class="pill pill-lives" id="hud-lives" aria-label="Lives"></span>
+      <button class="pill pill-btn" id="pause-btn" type="button" aria-label="Pause"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><rect x="6" y="5" width="4" height="14" rx="1.5" fill="currentColor"/><rect x="14" y="5" width="4" height="14" rx="1.5" fill="currentColor"/></svg></button>
+    </div>
+    <div class="stage" id="stage">
+      <canvas id="game" aria-label="Santa's sleigh game. Steer up and down to catch gifts."></canvas>
+      <div class="overlay" id="countdown" hidden><span class="count" id="count-num">3</span><span class="count-tip" id="count-tip">Drag up and down to steer</span></div>
+      <div class="overlay" id="paused" hidden>
+        <div class="card mini">
+          <h2 class="display">Paused</h2>
+          <button class="btn btn-go" id="resume-btn" type="button">Keep flying</button>
+          <button class="btn btn-2" id="quit-btn" type="button">All levels</button>
+        </div>
+      </div>
+      <div class="overlay" id="tada" hidden><span class="tada-big">TADA!</span></div>
+    </div>
+    <p class="stage-tip" id="stage-tip">Catch the gifts. Dodge chimneys and storm clouds.</p>
+  </section>
+
+  <!-- Won: prize card. Task 6 mounts the grown-up phone gate in #claim-slot. -->
+  <section id="screen-win" class="screen" hidden>
+    <div class="card prize" id="prize" data-level="">
+      <p class="label win-label" id="prize-kicker">Level 1 cleared</p>
+      <p class="amount" id="prize-amount">₹50 off</p>
+      <h2 class="display" id="prize-title">You unlocked ₹50 off orders of ₹499+</h2>
+      <p class="prize-copy" id="prize-copy">Stop here and keep ₹50 off, or play on for more. TADA!</p>
+      <p class="prize-one" id="prize-one">One prize per phone number.</p>
+      <p class="prize-note" id="prize-note" hidden></p>
+      <div class="actions">
+        <button class="btn btn-go" id="claim" data-act="claim" type="button">Claim my prize</button>
+        <button class="btn btn-go" id="retry-clear" type="button" hidden>Try again</button>
+        <button class="btn btn-2" id="next-level" data-act="next" type="button">Play next level</button>
+        <button class="btn btn-2" id="win-levels" type="button" hidden>All levels</button>
+      </div>
+      <div id="claim-slot" hidden></div>
+    </div>
+  </section>
+
+  <!-- Lost -->
+  <section id="screen-lose" class="screen" hidden>
+    <div class="card mini center">
+      <p class="label" id="lose-kicker">Level 1</p>
+      <h2 class="display" id="lose-title">So close!</h2>
+      <p id="lose-text">You caught 7 of 10 gifts.</p>
+      <div class="actions">
+        <button class="btn btn-go" id="again-btn" type="button">Try again</button>
+        <button class="btn btn-2" id="lose-levels" type="button">All levels</button>
+      </div>
+    </div>
+  </section>
+
+  <!-- Outside 20–31 December -->
+  <section id="screen-closed" class="screen" hidden>
+    <div class="card mini center">
+      <img class="closed-sleigh" src="img/xmas/sleigh.svg" alt="" width="240" height="120">
+      <h1 class="display" id="closed-title">See you next Christmas</h1>
+      <p id="closed-text">Santa's sleigh is resting until next year. The shop is open all year round.</p>
+      <div class="actions"><a class="btn btn-go" href="/">Visit the shop</a></div>
+    </div>
+  </section>
+</main>
+
+<div class="confetti" id="confetti" aria-hidden="true"></div>
+<p class="sr-only" id="live" aria-live="polite"></p>
+
+<footer class="foot">
+  <p>TadaBoo · kids' stationery and gift bags · <a href="/">Shop</a> · <a href="/policies">Policies</a></p>
+</footer>
+</body>
+</html>

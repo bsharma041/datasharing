@@ -239,7 +239,7 @@ ${foot}`;
   const u = (loc, mod) => `  <url><loc>${SITE_URL}${loc}</loc><lastmod>${mod}</lastmod></url>`;
   out["sitemap.xml"] = `<?xml version="1.0" encoding="UTF-8"?>
 <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
-${[u("", stockDay), u("policies", "2026-10-27"), u("about", "2026-11-19"), u("guides/", stockDay), ...built.map((gd) => u(`guides/${gd.slug}`, stockDay > gd.published ? stockDay : gd.published)),
+${[u("", stockDay), u("policies", "2026-10-27"), u("about", "2026-11-19"), u("guides/", stockDay), u("christmas", "2026-12-16"), ...built.map((gd) => u(`guides/${gd.slug}`, stockDay > gd.published ? stockDay : gd.published)),
   ...pages.map((p) => u(p.url, stockDay)), ...entries.map((e) => u(e.url, stockDay))].join("\n")}
 </urlset>
 `;

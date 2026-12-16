@@ -1,0 +1,163 @@
+// Christmas game page (website/christmas.html + christmas.js) in a real browser: local static server, Worker mocked.
+// Run: PLAYWRIGHT_MODULE=<path to playwright-core> node --test tests/christmas.spec.mjs
+// (uses the installed Google Chrome; set CHROME_CHANNEL= to override). Skips loudly if no playwright module resolves.
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
+import { chromium, skipReason as skip, serve, site, WORKER } from './christmas-helpers.mjs';
+
+if (skip) console.error('\n!!!!!!!! christmas.spec.mjs SKIPPED: ' + skip + ' — the Christmas game browser tests did NOT run !!!!!!!!\n');
+
+const GIFTS = JSON.parse(fs.readFileSync(path.join(site, 'xmas-gifts.json'), 'utf8')).gifts;
+const IN = '2026-12-22T12:00:00%2B05:30';
+const { server, base } = skip ? {} : await serve();
+let browser;
+
+async function open({ size = { width: 1280, height: 800 }, now = IN, status = { open: true, left: { 1: 150, 2: 3, 3: 0 } }, clear, scheme = 'light' } = {}) {
+  browser ||= await chromium.launch({ channel: process.env.CHROME_CHANNEL ?? 'chrome' });
+  const context = await browser.newContext({ viewport: size, colorScheme: scheme });
+  const page = await context.newPage();
+  const errors = [], calls = [], imgs = [];
+  page.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()); });
+  page.on('pageerror', (e) => errors.push(String(e)));
+  page.on('request', (r) => { if (r.resourceType() === 'image') imgs.push(new URL(r.url()).pathname); });
+  await page.route(WORKER + '/**', async (r) => {
+    const u = new URL(r.request().url()), body = r.request().postData();
+    calls.push({ path: u.pathname, body: body ? JSON.parse(body) : null });
+    if (u.pathname === '/game/status') return r.fulfill({ json: status });
+    if (u.pathname === '/game/start') return r.fulfill({ json: { token: 'tok-1' } });
+    if (u.pathname === '/game/clear') return clear ? clear(r) : r.fulfill({ json: { ticket: 'ticket-1' } });
+    if (u.pathname === '/hit') return r.fulfill({ status: 204 });
+    return r.fulfill({ status: 404, json: {} });
+  });
+  await page.goto(`${base}christmas?test=1&seed=1&now=${now}`);
+  return { page, errors, calls, imgs, context };
+}
+const flat = (s) => s.replace(/\s+/g, ' ').trim();
+
+test.after(async () => { await browser?.close(); server?.close(); });
+
+for (const size of [{ width: 1280, height: 800 }, { width: 375, height: 812 }]) {
+  test(`loads with no console errors at ${size.width}x${size.height}`, { skip }, async () => {
+    const { page, errors, context } = await open({ size });
+    await page.waitForSelector('[data-left="1"]:not([hidden])');
+    await page.waitForFunction(() => document.querySelectorAll('#gift-row img').length > 0);
+    assert.deepEqual(errors, []);
+    await context.close();
+  });
+}
+
+test('no sideways scroll at 320 px (start, play, prize)', { skip }, async () => {
+  const { page, context } = await open({ size: { width: 320, height: 640 } });
+  const wide = () => page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+  await page.waitForSelector('[data-left="1"]:not([hidden])');
+  assert.equal(await wide(), 0, 'start');
+  await page.locator('[data-play="1"]').click();
+  assert.equal(await wide(), 0, 'play');
+  await page.evaluate(() => window.__sleigh.forceWin());
+  await page.waitForSelector('#screen-win:not([hidden])');
+  assert.equal(await wide(), 0, 'prize');
+  await context.close();
+});
+
+test('start screen shows prizes left from /game/status', { skip }, async () => {
+  const { page, context } = await open();
+  await page.waitForSelector('[data-left="1"]:not([hidden])');
+  assert.equal(await page.locator('[data-left="1"]').textContent(), '150 prizes left');
+  assert.equal(await page.locator('[data-left="2"]').textContent(), '3 prizes left');
+  assert.equal(await page.locator('[data-left="3"]').textContent(), 'Prizes for this level are all claimed');
+  const l1 = flat(await page.locator('.level[data-level="1"]').textContent());
+  assert.match(l1, /Warm-up/); assert.match(l1, /Catch 10 gifts in 45 seconds/); assert.match(l1, /₹50 off orders of ₹499\+/);
+  assert.ok(await page.locator('[data-play="2"]').isDisabled(), 'level 2 locked until level 1 is cleared');
+  await context.close();
+});
+
+test('forceWin on level 1: prize card with the exact copy, ticket kept for the claim step, play/clear counted', { skip }, async () => {
+  const { page, errors, calls, context } = await open();
+  await page.locator('[data-play="1"]').click();
+  await page.waitForFunction(() => window.__sleigh.game() && window.__sleigh.game().isRunning());
+  await page.evaluate(() => window.__sleigh.forceWin());
+  await page.waitForSelector('#screen-win:not([hidden])');
+  assert.equal(await page.locator('#prize-title').textContent(), 'You unlocked ₹50 off orders of ₹499+');
+  assert.equal(await page.locator('#prize-copy').textContent(), 'Stop here and keep ₹50 off, or play on for more. TADA!');
+  assert.equal(await page.locator('#prize-one').textContent(), 'One prize per phone number.');
+  assert.ok(await page.locator('#claim').isVisible());
+  assert.equal(await page.locator('#claim').textContent(), 'Claim my prize');
+  assert.ok(await page.locator('#next-level').isVisible());
+  assert.equal(await page.locator('#next-level').textContent(), 'Play next level');
+  const clear = calls.find((c) => c.path === '/game/clear');
+  assert.equal(clear.body.token, 'tok-1');
+  assert.ok(clear.body.caught >= 10 && clear.body.ms >= 10000, JSON.stringify(clear.body));
+  assert.deepEqual(calls.find((c) => c.path === '/game/start').body, { level: 1 });
+  const t = await page.evaluate(() => JSON.parse(sessionStorage.getItem('tb_santa_ticket')));
+  assert.equal(t.level, 1); assert.equal(t.ticket, 'ticket-1');
+  const hits = calls.filter((c) => c.path === '/hit').map((c) => c.body);
+  assert.deepEqual(hits.map((h) => [h.src, h.land, h.level]), [['play', 'game', 1], ['clear', 'game', 1]]);
+  // Claim hook: a cancelable santa:claim event with the ticket; #claim-slot shown for the phone gate.
+  const detail = await page.evaluate(() => new Promise((ok) => {
+    document.addEventListener('santa:claim', (e) => ok(e.detail), { once: true });
+    document.getElementById('claim').click();
+  }));
+  assert.deepEqual(detail, { level: 1, ticket: 'ticket-1' });
+  assert.ok(await page.locator('#claim-slot').evaluate((el) => !el.hidden));
+  // Level 2 is now open.
+  await page.locator('#next-level').click();
+  await page.waitForSelector('#screen-play:not([hidden])');
+  assert.deepEqual(errors, []);
+  await context.close();
+});
+
+test('clear fails with a network error: Try again gets the ticket without replaying', { skip }, async () => {
+  let n = 0;
+  const { page, context } = await open({ clear: (r) => (++n === 1 ? r.abort() : r.fulfill({ json: { ticket: 'ticket-2' } })) });
+  await page.locator('[data-play="1"]').click();
+  await page.waitForFunction(() => window.__sleigh.game());
+  await page.evaluate(() => window.__sleigh.forceWin());
+  await page.waitForSelector('#retry-clear:not([hidden])');
+  assert.ok(await page.locator('#claim').isHidden());
+  await page.locator('#retry-clear').click();
+  await page.waitForSelector('#claim:not([hidden])');
+  assert.equal(await page.evaluate(() => JSON.parse(sessionStorage.getItem('tb_santa_ticket')).ticket), 'ticket-2');
+  await context.close();
+});
+
+test('a sold-out level still plays and says the prizes are all claimed', { skip }, async () => {
+  const { page, context } = await open({ status: { open: true, left: { 1: 0, 2: 80, 3: 40 } } });
+  await page.waitForSelector('[data-left="1"]:not([hidden])');
+  await page.locator('[data-play="1"]').click();
+  await page.waitForFunction(() => window.__sleigh.game());
+  await page.evaluate(() => window.__sleigh.forceWin());
+  await page.waitForSelector('#screen-win:not([hidden])');
+  assert.equal(await page.locator('#prize-note').textContent(), 'Prizes for this level are all claimed.');
+  assert.ok(await page.locator('#claim').isHidden());
+  assert.ok(await page.locator('#next-level').isVisible());
+  await context.close();
+});
+
+for (const [now, title] of [['2026-12-19T12:00:00%2B05:30', "Santa's sleigh takes off on 20 December"], ['2027-01-01T00:30:00%2B05:30', 'See you next Christmas']]) {
+  test(`outside the window (${decodeURIComponent(now).slice(0, 10)}): "${title}" with a shop link`, { skip }, async () => {
+    const { page, errors, calls, context } = await open({ now, status: { open: false, left: { 1: 150, 2: 80, 3: 40 } } });
+    await page.waitForSelector('#screen-closed:not([hidden])');
+    assert.equal(await page.locator('#closed-title').textContent(), title);
+    assert.equal(await page.locator('#screen-closed a[href="/"]').textContent(), 'Visit the shop');
+    assert.ok(await page.locator('#screen-start').isHidden());
+    assert.equal(calls.filter((c) => c.path === '/game/start').length, 0);
+    assert.deepEqual(errors, []);
+    await context.close();
+  });
+}
+
+test('every gift image is from xmas-gifts.json', { skip }, async () => {
+  const { page, imgs, context } = await open();
+  await page.waitForFunction(() => window.__sleigh.giftSrcs().length >= 6);
+  await page.locator('[data-play="1"]').click();
+  await page.waitForFunction(() => window.__sleigh.game() && window.__sleigh.game().isRunning());
+  await page.waitForTimeout(2500);                                     // let a few gifts fly in
+  const allowed = new Set(GIFTS.map((g) => '/' + g.img));
+  const srcs = await page.evaluate(() => [...window.__sleigh.giftSrcs(), ...[...document.querySelectorAll('#gift-row img')].map((i) => i.src)]);
+  assert.ok(srcs.length >= 6);
+  for (const s of srcs) assert.ok(allowed.has(new URL(s).pathname), s);
+  for (const p of imgs.filter((p) => !p.startsWith('/img/xmas/') && p !== '/favicon.png')) assert.ok(allowed.has(p), `image request ${p}`);
+  await context.close();
+});
