@@ -74,7 +74,7 @@ async function call(e, method, path, body, { origin = ORIGIN, owner = false, ip 
   return { status: res.status, body: json, headers: res.headers };
 }
 
-const MIN_MS = { 1: 10000, 2: 12000, 3: 15000 }, TARGET = { 1: 10, 2: 15, 3: 20 };
+const MIN_MS = { 1: 11000, 2: 14500, 3: 19500 }, TARGET = { 1: 12, 2: 18, 3: 25 };
 async function winTicket(e, level) {
   const s = await call(e, 'POST', '/game/start', { level });
   assert.equal(s.status, 200, JSON.stringify(s.body));
@@ -113,8 +113,8 @@ test('happy path: status → start → clear → claim → check → order reser
   const s = await call(e, 'POST', '/game/start', { level: 1 });
   assert.equal(s.status, 200);
   assert.equal(typeof s.body.token, 'string');
-  advance(10500);
-  const c = await call(e, 'POST', '/game/clear', { token: s.body.token, caught: 10, ms: 10200 });
+  advance(11500);
+  const c = await call(e, 'POST', '/game/clear', { token: s.body.token, caught: 12, ms: 11200 });
   assert.equal(c.status, 200, JSON.stringify(c.body));
   assert.equal(e.ORDERS.writes, 0, 'start and clear write nothing');
 
@@ -188,25 +188,25 @@ test('clear refused: too fast, too few gifts, faked ms, old or tampered token', 
   assert.equal(r.status, 422, 'client says 10 s but only 2 s passed on the server');
 
   t = await start();
-  advance(11000);
-  r = await call(e, 'POST', '/game/clear', { token: t, caught: 9, ms: 10500 });
+  advance(12000);
+  r = await call(e, 'POST', '/game/clear', { token: t, caught: 11, ms: 11500 });
   assert.equal(r.status, 422, 'too few gifts');
 
   t = await start(3);
-  advance(15500);
-  r = await call(e, 'POST', '/game/clear', { token: t, caught: 20, ms: 14999 });
-  assert.equal(r.status, 422, 'L3 needs 15 000 ms');
+  advance(20500);
+  r = await call(e, 'POST', '/game/clear', { token: t, caught: 25, ms: 19499 });
+  assert.equal(r.status, 422, 'L3 needs 19 500 ms');
 
   t = await start();
   advance(16 * 60e3);
-  r = await call(e, 'POST', '/game/clear', { token: t, caught: 10, ms: 10500 });
+  r = await call(e, 'POST', '/game/clear', { token: t, caught: 12, ms: 11500 });
   assert.equal(r.status, 422, 'token older than 15 min');
 
   t = await start(1);
   const [p, sig] = t.split('.');
   const forged = Buffer.from(JSON.stringify({ ...JSON.parse(Buffer.from(p, 'base64url').toString()), level: 3 })).toString('base64url') + '.' + sig;
-  advance(16000);
-  r = await call(e, 'POST', '/game/clear', { token: forged, caught: 20, ms: 15500 });
+  advance(21000);
+  r = await call(e, 'POST', '/game/clear', { token: forged, caught: 25, ms: 20500 });
   assert.equal(r.status, 422, 'tampered token');
 
   // A start token is not a ticket.

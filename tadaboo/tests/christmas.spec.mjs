@@ -143,7 +143,7 @@ test('start screen shows prizes left from /game/status', { skip }, async () => {
   assert.equal(await page.locator('[data-left="2"]').textContent(), '3 prizes left');
   assert.equal(await page.locator('[data-left="3"]').textContent(), 'Prizes for this level are all claimed');
   const l1 = flat(await page.locator('.level[data-level="1"]').textContent());
-  assert.match(l1, /Warm-up/); assert.match(l1, /Catch 10 gifts in 45 seconds/); assert.match(l1, /₹50 off orders of ₹499\+/);
+  assert.match(l1, /Warm-up/); assert.match(l1, /Catch 12 gifts in 40 seconds/); assert.match(l1, /₹50 off orders of ₹499\+/);
   assert.ok(await page.locator('[data-play="2"]').isDisabled(), 'level 2 locked until level 1 is cleared');
   await context.close();
 });

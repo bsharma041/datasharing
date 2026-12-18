@@ -36,12 +36,12 @@
   // between two gifts in a row (small = easy to chain); obstacleMs: one chimney or cloud every obstacleMs;
   // minMs: the run must last at least this long to count (the Worker's MIN_MS plus a little).
   var LEVEL_CFG = Object.freeze({
-    1: Object.freeze({ level: 1, name: 'Warm-up', speed: 0.2, spawnMs: 1000, jump: 32, obstacles: false, obstacleMs: 0,
-      wind: false, snow: false, lives: Infinity, target: 10, seconds: 45, minMs: 10500, sway: 0 }),
-    2: Object.freeze({ level: 2, name: 'Chimney Dash', speed: 0.27, spawnMs: 1050, jump: 50, obstacles: true, obstacleMs: 1900,
-      wind: false, snow: false, lives: 3, target: 15, seconds: 45, minMs: 12500, sway: 3 }),
-    3: Object.freeze({ level: 3, name: 'Snowstorm', speed: 0.33, spawnMs: 1100, jump: 80, obstacles: true, obstacleMs: 1800,
-      wind: true, snow: true, lives: 3, target: 20, seconds: 50, minMs: 15500, sway: 5 }),
+    1: Object.freeze({ level: 1, name: 'Warm-up', speed: 0.22, spawnMs: 950, jump: 36, obstacles: false, obstacleMs: 0,
+      wind: false, snow: false, lives: Infinity, target: 12, seconds: 40, minMs: 11500, sway: 0 }),
+    2: Object.freeze({ level: 2, name: 'Chimney Dash', speed: 0.32, spawnMs: 1000, jump: 55, obstacles: true, obstacleMs: 1500,
+      wind: false, snow: false, lives: 3, target: 18, seconds: 45, minMs: 15000, sway: 4 }),
+    3: Object.freeze({ level: 3, name: 'Snowstorm', speed: 0.38, spawnMs: 1050, jump: 90, obstacles: true, obstacleMs: 1400,
+      wind: true, snow: true, lives: 3, target: 25, seconds: 50, minMs: 20000, sway: 7 }),
   });
 
   var STEER = 95;          // units per second the sleigh can climb or dive

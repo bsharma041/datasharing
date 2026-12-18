@@ -33,7 +33,7 @@ const R = globalThis.SantaRules;
 const LEVEL = Object.fromEntries(R.LEVELS.map((l) => [l.level, l]));
 // 1, 2 or 3 as a number only (never a key like __proto__ or constructor).
 const levelOf = (x) => (Number.isInteger(x) && Object.hasOwn(LEVEL, x) ? LEVEL[x] : null);
-const MIN_MS = { 1: 10000, 2: 12000, 3: 15000 }, TARGET = { 1: 10, 2: 15, 3: 20 };
+const MIN_MS = { 1: 11000, 2: 14500, 3: 19500 }, TARGET = { 1: 12, 2: 18, 3: 25 };
 const TOKEN_MIN = 15, TICKET_HOURS = 2, CHECK_FAILS = 20;
 const KEEP_UNTIL = Date.parse('2027-01-31T23:59:59+05:30');
 const keep = (extra = {}) => ({ ...extra, expirationTtl: Math.max(60, Math.floor((KEEP_UNTIL - Date.now()) / 1000)) });
