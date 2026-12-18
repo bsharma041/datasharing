@@ -271,6 +271,10 @@ async function ownerUse(req, env, code) {
   if (!ORDER_ID.test(orderId)) return json({ success: false, error: 'orderId' }, 422);
   const rec = await env.ORDERS.get(`coupon:${code}`, 'json');
   if (!isObj(rec)) return json({ success: false, error: 'unknown' }, 404);
+  // The pasted WhatsApp text is buyer-editable: the code must belong to this phone and carry exactly this amount.
+  const phone = R.normPhone(b?.phone);
+  if (!phone || !same(await phoneHash(env, phone), rec.ph)) return json({ success: false, error: 'mismatch', reason: 'phone' }, 422);
+  if (Number(b?.amount) !== rec.amount) return json({ success: false, error: 'mismatch', reason: 'amount' }, 422);
   if (rec.status !== 'issued' && rec.order !== orderId) return json({ success: false, error: 'used', status: rec.status, order: rec.order || '' }, 409);
   await putCoupon(env, code, { ...rec, status: 'used', order: orderId });
   return json({ success: true, code, status: 'used', order: orderId, level: rec.level, amount: rec.amount, min: rec.min });

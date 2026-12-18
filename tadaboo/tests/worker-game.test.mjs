@@ -478,21 +478,21 @@ test('owner routes: use / release a code for WhatsApp orders; stats; auth', asyn
   fresh();
   const e = env();
   const code = (await claim(e, 2)).body.code;
-  let r = await call(e, 'POST', `/game/coupons/${code}/use`, { orderId: 'TB-261222-WA01' });
+  let r = await call(e, 'POST', `/game/coupons/${code}/use`, { orderId: 'TB-261222-WA01', phone: PHONE, amount: 100 });
   assert.equal(r.status, 401, 'owner only');
   r = await call(e, 'GET', '/game/stats');
   assert.equal(r.status, 401);
-  r = await call(e, 'POST', `/game/coupons/${code}/use`, { orderId: 'TB-261222-WA01' }, { owner: true, origin: '' });
+  r = await call(e, 'POST', `/game/coupons/${code}/use`, { orderId: 'TB-261222-WA01', phone: PHONE, amount: 100 }, { owner: true, origin: '' });
   assert.equal(r.status, 200, JSON.stringify(r.body));
   let rec = await couponRec(e, code);
   assert.deepEqual([rec.status, rec.order], ['used', 'TB-261222-WA01']);
-  r = await call(e, 'POST', `/game/coupons/${code}/use`, { orderId: 'TB-261222-WA02' }, { owner: true, origin: '' });
+  r = await call(e, 'POST', `/game/coupons/${code}/use`, { orderId: 'TB-261222-WA02', phone: PHONE, amount: 100 }, { owner: true, origin: '' });
   assert.equal(r.status, 409, 'already used on another order');
-  r = await call(e, 'POST', `/game/coupons/${code}/use`, { orderId: 'TB-261222-WA01' }, { owner: true, origin: '' });
+  r = await call(e, 'POST', `/game/coupons/${code}/use`, { orderId: 'TB-261222-WA01', phone: PHONE, amount: 100 }, { owner: true, origin: '' });
   assert.equal(r.status, 200, 'same order again is fine');
-  r = await call(e, 'POST', '/game/coupons/SANTA-2222/use', { orderId: 'TB-261222-WA01' }, { owner: true, origin: '' });
+  r = await call(e, 'POST', '/game/coupons/SANTA-2222/use', { orderId: 'TB-261222-WA01', phone: PHONE, amount: 100 }, { owner: true, origin: '' });
   assert.equal(r.status, 404);
-  r = await call(e, 'POST', `/game/coupons/${code}/use`, { orderId: 'nope' }, { owner: true, origin: '' });
+  r = await call(e, 'POST', `/game/coupons/${code}/use`, { orderId: 'nope', phone: PHONE, amount: 100 }, { owner: true, origin: '' });
   assert.equal(r.status, 422);
   r = await call(e, 'GET', '/game/stats', undefined, { owner: true, origin: '' });
   assert.deepEqual(r.body, { issued: { 1: 0, 2: 1, 3: 0 }, reserved: 0, used: 1 });
@@ -505,12 +505,34 @@ test('owner routes: use / release a code for WhatsApp orders; stats; auth', asyn
   assert.deepEqual(r.body, { issued: { 1: 0, 2: 1, 3: 0 }, reserved: 0, used: 0 });
 });
 
+test('owner use checks the phone and amount before marking the code used', async () => {
+  fresh();
+  const e = env();
+  const code = (await claim(e, 2)).body.code;   // ₹100, claimed by PHONE
+  const O = { owner: true, origin: '' }, use = (body) => call(e, 'POST', `/game/coupons/${code}/use`, { orderId: 'TB-261222-WA01', ...body }, O);
+  let r = await use({ phone: '9123456780', amount: 100 });
+  assert.deepEqual([r.status, r.body.reason], [422, 'phone'], 'wrong phone');
+  r = await use({ phone: PHONE, amount: 200 });
+  assert.deepEqual([r.status, r.body.reason], [422, 'amount'], 'wrong amount');
+  r = await use({ amount: 100 });
+  assert.equal(r.status, 422, 'no phone');
+  r = await use({ phone: PHONE });
+  assert.equal(r.status, 422, 'no amount');
+  assert.equal((await couponRec(e, code)).status, 'issued', 'refusals leave the code unused');
+  r = await call(e, 'POST', '/game/coupons/SANTA-2222/use', { orderId: 'TB-261222-WA01', phone: PHONE, amount: 100 }, O);
+  assert.equal(r.status, 404, 'unknown code');
+  r = await use({ phone: '+91 98765 43210', amount: 100 });
+  assert.equal(r.status, 200, JSON.stringify(r.body));
+  const rec = await couponRec(e, code);
+  assert.deepEqual([rec.status, rec.order], ['used', 'TB-261222-WA01']);
+});
+
 test('owner release with an orderId only frees the order that holds the code', async () => {
   fresh();
   const e = env();
   const code = (await claim(e, 2)).body.code;
   const O = { owner: true, origin: '' };
-  await call(e, 'POST', `/game/coupons/${code}/use`, { orderId: 'TB-261222-WA01' }, O);
+  await call(e, 'POST', `/game/coupons/${code}/use`, { orderId: 'TB-261222-WA01', phone: PHONE, amount: 100 }, O);
   let r = await call(e, 'POST', `/game/coupons/${code}/release`, { orderId: 'TB-261222-WA02' }, O);
   assert.equal(r.status, 200);
   assert.equal(r.body.changed, false);
@@ -525,7 +547,7 @@ test('owner release with an orderId only frees the order that holds the code', a
   rec = await couponRec(e, code);
   assert.deepEqual([rec.status, rec.order], ['issued', undefined]);
   // Used again on another order, then the first order's release is repeated by the next hourly run: no-op.
-  await call(e, 'POST', `/game/coupons/${code}/use`, { orderId: 'TB-261222-WA03' }, O);
+  await call(e, 'POST', `/game/coupons/${code}/use`, { orderId: 'TB-261222-WA03', phone: PHONE, amount: 100 }, O);
   r = await call(e, 'POST', `/game/coupons/${code}/release`, { orderId: 'TB-261222-WA01' }, O);
   assert.equal(r.body.changed, false);
   rec = await couponRec(e, code);

@@ -178,6 +178,19 @@ test('typed code: normalised, Apply checks it; wrong phone and network failure e
   await context.close();
 });
 
+test('a phone refusal keeps the saved code (wrong number typed); a used code is dropped', { skip }, async () => {
+  const { page, context } = await open({ check: (r) => r.fulfill({ json: { ok: false, reason: 'phone' } }) });
+  await openBag(page);
+  await page.waitForFunction(() => /different mobile number/.test(document.querySelector('#santaMsg')?.textContent || ''));
+  assert.equal(JSON.parse(await page.evaluate(() => localStorage.getItem('tb-santa'))).code, 'SANTA-7KQ2', 'code kept after a phone refusal');
+  await context.close();
+  const u = await open({ check: (r) => r.fulfill({ json: { ok: false, reason: 'used' } }) });
+  await openBag(u.page);
+  await u.page.waitForFunction(() => /already been used/.test(document.querySelector('#santaMsg')?.textContent || ''));
+  assert.equal(await u.page.evaluate(() => localStorage.getItem('tb-santa')), null, 'used code dropped');
+  await u.context.close();
+});
+
 test('no Santa row outside 20–31 Dec, and checkout still works if santa-rules.js fails to load', { skip }, async () => {
   for (const now of [BEFORE, AFTER]) {
     const { page, context, calls } = await open({ now });

@@ -5,7 +5,7 @@
 #   bash tadaboo/scripts/orders.sh status <TB-…id> won|rejected|new      mark one order
 #   bash tadaboo/scripts/orders.sh views [days] > views.json              website visits per day (default 30)
 #   bash tadaboo/scripts/orders.sh refund <TB-…id>                        try again to refund a buyer-cancelled order
-#   bash tadaboo/scripts/orders.sh coupon use <SANTA-code> <TB-…id>      mark a Santa game code used on an order (WhatsApp orders)
+#   bash tadaboo/scripts/orders.sh coupon use <SANTA-code> <TB-…id> <phone> <amount>  mark a Santa game code used on an order (WhatsApp orders); the Worker checks phone and amount
 #   bash tadaboo/scripts/orders.sh coupon release <SANTA-code> [TB-…id]  give a code back; with an order id only if that order holds it (the hourly task always passes it)
 #   bash tadaboo/scripts/orders.sh game stats                             Santa game codes: issued per level, reserved, used
 #
@@ -28,7 +28,11 @@ case "${1:-}" in
           code="SANTA-${code#SANTA}"
           case "${2:-}" in
             use)     [[ "${4:-}" =~ ^TB-[0-9]{6}-[A-Z0-9]{4}$ ]] || { echo "bad order id"; exit 2; }
-                     curl -sS --fail-with-body "${auth[@]}" -H 'content-type: application/json' -d "{\"orderId\":\"$4\"}" "$TADABOO_ORDERS_URL/game/coupons/$code/use"; echo ;;
+                     [[ "${5:-}" =~ ^[0-9+\ ]{10,16}$ ]] || { echo "bad phone"; exit 2; }
+                     [[ "${6:-}" =~ ^[0-9]{1,5}$ ]] || { echo "bad amount"; exit 2; }
+                     out=$(curl -sS -w '\nHTTP %{http_code}' "${auth[@]}" -H 'content-type: application/json' -d "{\"orderId\":\"$4\",\"phone\":\"$5\",\"amount\":$6}" "$TADABOO_ORDERS_URL/game/coupons/$code/use") || exit 1
+                     printf '%s\n' "$out"
+                     case "${out##*HTTP }" in 2??) ;; *) exit 1 ;; esac ;;
             release) if [ -n "${4:-}" ]; then
                        [[ "$4" =~ ^TB-[0-9]{6}-[A-Z0-9]{4}$ ]] || { echo "bad order id"; exit 2; }
                        curl -sS --fail-with-body "${auth[@]}" -H 'content-type: application/json' -d "{\"orderId\":\"$4\"}" "$TADABOO_ORDERS_URL/game/coupons/$code/release"

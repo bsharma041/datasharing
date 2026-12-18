@@ -25,9 +25,20 @@ async function run(args, reply = [200, '{"success":true}']) {
 }
 
 test('coupon use normalises the code and posts the order id', async () => {
-  const r = await run(['coupon', 'use', ' santa-7kq2 ', 'TB-261220-AB12']);
+  const r = await run(['coupon', 'use', ' santa-7kq2 ', 'TB-261220-AB12', '98765 43210', '100']);
   assert.equal(r.code, 0);
-  assert.deepEqual(r.reqs, [{ method: 'POST', path: '/game/coupons/SANTA-7KQ2/use', body: '{"orderId":"TB-261220-AB12"}', auth: `Bearer ${TOKEN}` }]);
+  assert.match(r.o, /HTTP 200/);
+  assert.deepEqual(r.reqs, [{ method: 'POST', path: '/game/coupons/SANTA-7KQ2/use', body: '{"orderId":"TB-261220-AB12","phone":"98765 43210","amount":100}', auth: `Bearer ${TOKEN}` }]);
+});
+
+test('coupon use needs phone and amount, and a 422 is printed with its status and exits non-zero', async () => {
+  const b = await run(['coupon', 'use', 'SANTA-7KQ2', 'TB-261220-AB12']);
+  assert.equal(b.code, 2);
+  assert.equal(b.reqs.length, 0);
+  const r = await run(['coupon', 'use', 'SANTA-7KQ2', 'TB-261220-AB12', '9876543210', '100'], [422, '{"success":false,"error":"mismatch","reason":"phone"}']);
+  assert.notEqual(r.code, 0);
+  assert.match(r.o, /HTTP 422/);
+  assert.match(r.o, /"reason":"phone"/);
 });
 
 test('code typed with a space instead of a dash is accepted', async () => {
@@ -61,7 +72,8 @@ test('bad code, bad order id, missing sub-command: exit 2, no request', async ()
 });
 
 test('a 409 from the Worker shows its body and fails', async () => {
-  const r = await run(['coupon', 'use', 'SANTA-7KQ2', 'TB-261220-AB12'], [409, '{"error":"used"}']);
+  const r = await run(['coupon', 'use', 'SANTA-7KQ2', 'TB-261220-AB12', '9876543210', '100'], [409, '{"error":"used"}']);
   assert.notEqual(r.code, 0);
   assert.match(r.o, /"error":"used"/);
+  assert.match(r.o, /HTTP 409/);
 });

@@ -1704,7 +1704,7 @@ a.ob-game:focus-visible{outline:3px solid #23264A;outline-offset:2px;border-radi
   // Removed, or refused for good (used, expired, another phone, unknown): never filled in again on this phone.
   const santaDrop = (code) => { if (!code) return; form.santaOff = code; save();
     try { const g = JSON.parse(localStorage.getItem(SANTA_KEY)); if (isObj(g) && SR.normCode(g.code) === code) localStorage.removeItem(SANTA_KEY); } catch {} };
-  const SANTA_FINAL = ["used", "expired", "phone", "unknown"];
+  const SANTA_FINAL = ["used", "expired", "unknown"];
   const SANTA_WHY = {
     expired: "This Santa code has expired.",
     unknown: "We can't find this Santa code. Please check it, it looks like SANTA-7KQ2.",
