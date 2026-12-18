@@ -496,3 +496,117 @@ test('reload with a ticket older than 2 h: start screen, ticket dropped', { skip
   assert.equal(await page.evaluate(() => sessionStorage.getItem('tb_santa_ticket')), null);
   await context.close();
 });
+
+// ---- obstacle penalty: a touch costs 1 gift (never below 0, once per touch); Levels 2-3 also cost a life ----
+// In the page: a bot chases gifts until `want` are caught, then dives to the floor into the next chimney.
+async function penaltyRun(level, { reduced = false, want = 3 } = {}) {
+  const { page, context } = await open();
+  await page.waitForSelector('[data-play="1"]'); await page.locator('[data-play="1"]').click();
+  const out = await page.evaluate(({ level, reduced, want }) => {
+    window.__sleigh.game().destroy();
+    const base = window.SleighGame.LEVEL_CFG[level];
+    const cfg = Object.assign({}, base, { sway: 0, wind: false, seconds: 600, target: 999, minMs: 0, lives: level === 1 ? Infinity : 3 });
+    const hits = [];
+    let ended = null;
+    const g = window.SleighGame.create(document.getElementById('game'), cfg, { seed: 3, manual: true, reduced,
+      onCrash: (lives, caught) => hits.push({ lives, caught, t: g.state().t }), onEnd: (r) => { ended = r; } });
+    g.start();
+    let before = null, fx0 = null, shakeAfter = 0, fxAfter = null;
+    for (let i = 0; i < 60 * 60 && !ended && !(before != null && g.state().t > hits[0]?.t + 600); i++) {
+      const s = g.state();
+      if (before == null && s.caught >= want) before = s.caught;
+      if (before == null) {
+        let best = null, bd = Infinity;
+        for (const gf of s.gifts) { if (gf.x < s.sleigh.x - 12) continue; const d = Math.hypot(gf.x - s.sleigh.x, gf.y - s.sleigh.y); if (d < bd) { bd = d; best = gf; } }
+        if (best) g.setTarget(best.y);
+      } else g.setTarget(94);
+      const n = hits.length;
+      g.step(1 / 60);
+      if (hits.length > n && !fx0) { const a = g.state(); fx0 = a.fx.find((f) => f.kind === 'minus'); shakeAfter = a.shake; }
+    }
+    const fin = g.state(); fxAfter = fin.fx.find((f) => f.kind === 'minus') || null;
+    g.destroy();
+    return { before, hits, fx0, fxAfter, shakeAfter, caught: fin.caught, lives: fin.lives, ended };
+  }, { level, reduced, want });
+  await context.close();
+  return out;
+}
+
+for (const level of [1, 2, 3]) {
+  test(`level ${level}: touching an obstacle costs exactly 1 gift${level === 1 ? ' and never ends the run (lives stay unlimited)' : ' and 1 life'}`, { skip }, async () => {
+    const r = await penaltyRun(level);
+    assert.ok(r.before >= 3 && r.hits.length >= 1, JSON.stringify(r));
+    assert.equal(r.hits[0].caught, r.before - 1, 'net count drops by 1');
+    if (level === 1) { assert.equal(r.lives, Infinity, 'unlimited lives'); assert.equal(r.ended, null, 'run still going'); }
+    else assert.equal(r.hits[0].lives, 2, 'one life lost');
+    // grace window: at most one touch per 1.5 s, so the next hit (if any) is at least 1.5 s later
+    for (let i = 1; i < r.hits.length; i++) assert.ok(r.hits[i].t - r.hits[i - 1].t >= 1500, 'invulnerability between touches');
+  });
+}
+
+test('level 2/3: losing all 3 lives ends the run with reason crash', { skip }, async () => {
+  const r = await penaltyRun(2, { want: 0 });          // dive straight away; keep the run going until it ends
+  assert.ok(r.hits.length >= 1);
+  const { page, context } = await open();
+  await page.waitForSelector('[data-play="1"]'); await page.locator('[data-play="1"]').click();
+  const end = await page.evaluate(() => {
+    window.__sleigh.game().destroy();
+    let res = null; const hits = [];
+    const g = window.SleighGame.create(document.getElementById('game'), window.SleighGame.LEVEL_CFG[3], { seed: 5, manual: true, onEnd: (x) => { res = x; }, onCrash: (l) => hits.push(l) });
+    g.start(); g.setTarget(94);
+    for (let i = 0; i < 60 * 60 && !res; i++) g.step(1 / 60);
+    return { res, hits };
+  });
+  assert.equal(end.res.reason, 'crash'); assert.deepEqual(end.hits, [2, 1, 0]); assert.equal(end.res.won, false);
+  await context.close();
+});
+
+test('the count never goes below 0 and a win needs the net count', { skip }, async () => {
+  const { page, context } = await open();
+  await page.waitForSelector('[data-play="1"]'); await page.locator('[data-play="1"]').click();
+  const r = await page.evaluate(() => {
+    window.__sleigh.game().destroy();
+    const cfg = Object.assign({}, window.SleighGame.LEVEL_CFG[1], { spawnMs: 1e7, lives: Infinity, obstacleMs: 600 });
+    const hits = []; const g = window.SleighGame.create(document.getElementById('game'), cfg, { seed: 2, manual: true, onCrash: (l, c) => hits.push(c) });
+    g.start(); g.setTarget(94);
+    for (let i = 0; i < 60 * 40; i++) g.step(1 / 60);
+    return { hits, caught: g.state().caught };
+  });
+  assert.ok(r.hits.length >= 2, 'several touches with no gifts');
+  assert.ok(r.hits.every((c) => c === 0) && r.caught === 0);
+  await context.close();
+});
+
+test('hit feedback: floating "-1" and shake normally; with reduced motion it stays put, no shake', { skip }, async () => {
+  const motion = await penaltyRun(2);
+  const calm = await penaltyRun(2, { reduced: true });
+  assert.ok(motion.fx0 && calm.fx0, 'a -1 effect appears near the sleigh in both modes');
+  assert.ok(motion.shakeAfter > 0, 'shake with motion'); assert.equal(calm.shakeAfter, 0, 'no shake when reduced');
+  assert.ok(motion.fxAfter === null || motion.fxAfter.y < motion.fx0.y, 'floats up with motion');
+  assert.equal(calm.fxAfter === null ? calm.fx0.y : calm.fxAfter.y, calm.fx0.y, 'does not float when reduced');
+});
+
+for (const reduced of [false, true]) {
+  test(`page hit: heart lost and HUD count updated; HUD "hit" animation ${reduced ? 'off' : 'on'} (reduced motion ${reduced})`, { skip }, async () => {
+    const { page, context } = await open({ reduced });
+    await page.evaluate(() => { localStorage.setItem('tb_santa_progress', '2'); });
+    await page.reload();
+    await page.waitForSelector('[data-left="1"]:not([hidden])');
+    await page.locator('[data-play="2"]').click();
+    await page.waitForFunction(() => window.__sleigh.game() && window.__sleigh.game().isRunning());
+    await page.evaluate(() => window.__sleigh.game().setTarget(94));
+    await page.waitForSelector('#hud-lives .heart.lost', { timeout: 20000 });
+    assert.equal(await page.locator('.pill-gifts.hit').count(), reduced ? 0 : 1);
+    assert.match(await page.locator('#live').textContent(), /minus one gift/i);
+    await context.close();
+  });
+}
+
+test('rules copy tells players a bump costs a gift (all levels) and a life (Levels 2-3)', { skip }, async () => {
+  const { page, context } = await open();
+  await page.waitForSelector('[data-play="1"]');
+  assert.match(flat(await page.locator('.how').textContent()), /costs you 1 gift \(and 1 life in Levels 2 and 3\)/);
+  const levels = flat(await page.locator('#levels').textContent());
+  assert.match(levels, /bump costs a gift\./); assert.match(levels, /costs a gift and a life/);
+  await context.close();
+});

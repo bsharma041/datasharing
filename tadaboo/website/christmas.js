@@ -1,7 +1,7 @@
 // Santa's Sleigh Run: the Christmas game page (christmas.html). Classic script, no inline script (CSP).
 //
 // Engine: window.SleighGame = { LEVEL_CFG, create(canvas, levelConfig, opts) -> game }
-//   opts: { onCaught(caught), onCrash(lives), onEnd({ won, caught, ms, reason }), onTick({ ms, caught, lives }),
+//   opts: { onCaught(caught), onCrash(lives, caught), onEnd({ won, caught, ms, reason }), onTick({ ms, caught, lives }),
 //           seed (number: seeded RNG, same run every time), manual (no animation loop: the caller calls step(dt)),
 //           reduced (prefers-reduced-motion: 0.8x speed, no shake, no parallax), images: [loaded <img>], sprites }
 //   game: { start(), pause(), resume(), destroy(), step(dt seconds), draw(), resize(), setTarget(y 0..100),
@@ -34,13 +34,15 @@
 
   // speed: screen widths per second the world scrolls; spawnMs: one gift every spawnMs; jump: largest height change
   // between two gifts in a row (small = easy to chain); obstacleMs: one chimney or cloud every obstacleMs;
+  // Touching a chimney or cloud costs 1 gift (never below 0) in every level; Levels 2-3 also cost a life (Level 1 has
+  // unlimited lives, so a touch never ends the run). The win test uses the net count.
   // minMs: the run must last at least this long to count (the Worker's MIN_MS plus a little).
   var LEVEL_CFG = Object.freeze({
-    1: Object.freeze({ level: 1, name: 'Warm-up', speed: 0.22, spawnMs: 950, jump: 36, obstacles: false, obstacleMs: 0,
+    1: Object.freeze({ level: 1, name: 'Warm-up', speed: 0.22, spawnMs: 950, jump: 36, obstacles: true, obstacleMs: 2400,
       wind: false, snow: false, lives: Infinity, target: 12, seconds: 40, minMs: 11500, sway: 0 }),
-    2: Object.freeze({ level: 2, name: 'Chimney Dash', speed: 0.32, spawnMs: 1000, jump: 55, obstacles: true, obstacleMs: 1500,
+    2: Object.freeze({ level: 2, name: 'Chimney Dash', speed: 0.32, spawnMs: 1000, jump: 55, obstacles: true, obstacleMs: 600,
       wind: false, snow: false, lives: 3, target: 18, seconds: 45, minMs: 15000, sway: 4 }),
-    3: Object.freeze({ level: 3, name: 'Snowstorm', speed: 0.38, spawnMs: 1050, jump: 90, obstacles: true, obstacleMs: 1400,
+    3: Object.freeze({ level: 3, name: 'Snowstorm', speed: 0.38, spawnMs: 1050, jump: 90, obstacles: true, obstacleMs: 740,
       wind: true, snow: true, lives: 3, target: 25, seconds: 50, minMs: 20000, sway: 7 }),
   });
 
@@ -186,11 +188,13 @@
           hit = bx1 > o.x + 5 && bx0 < o.x + o.w - 5 && by1 > o.cy - 3.5 && by0 < o.cy + 3.5;   // forgiving: the fluffy edge doesn't count
         }
         if (hit) {
-          sl.inv = 1.5;
+          sl.inv = 1.5;                                   // grace: one touch costs one gift, never more
           if (s.lives !== Infinity) s.lives--;
+          if (s.caught > 0) s.caught--;                   // the count is the net count and never goes below 0
+          s.fx.push({ kind: 'minus', x: sl.x + 2, y: sl.y - 8, life: 0.9 });
           if (!reduced) s.shake = 0.35;
           burst(sl.x + 6, sl.y, ['#FFFFFF', '#C9CCE6'], 14);
-          if (opts.onCrash) opts.onCrash(s.lives);
+          if (opts.onCrash) opts.onCrash(s.lives, s.caught);
           if (s.lives <= 0) return end(false, 'crash');
         }
       }
@@ -201,7 +205,7 @@
       for (var k = s.fx.length - 1; k >= 0; k--) {
         var f = s.fx[k]; f.life -= dt;
         if (f.vx != null) { f.x += f.vx * dt; f.y += f.vy * dt; f.vy += 30 * dt; }
-        else f.y -= 10 * dt;
+        else if (!(f.kind === 'minus' && reduced)) f.y -= 10 * dt;   // reduced motion: the -1 stays put
         if (f.life <= 0) s.fx.splice(k, 1);
       }
       if (cfg.snow) snow(dt, vx);
@@ -306,6 +310,9 @@
         if (f.kind === 'plus') {
           c.globalAlpha = Math.max(0, f.life / 0.7); c.fillStyle = '#FFC63A'; c.font = '700 6px Fredoka, system-ui, sans-serif'; c.textAlign = 'center';
           c.fillText('+1', f.x, f.y); c.globalAlpha = 1;
+        } else if (f.kind === 'minus') {
+          c.globalAlpha = Math.max(0, Math.min(1, f.life * 2)); c.fillStyle = '#FF8A8A'; c.font = '700 8px Fredoka, system-ui, sans-serif'; c.textAlign = 'center';
+          c.strokeStyle = '#23264A'; c.lineWidth = 1.2; c.strokeText('\u22121', f.x, f.y); c.fillText('\u22121', f.x, f.y); c.globalAlpha = 1;
         } else { c.globalAlpha = Math.max(0, Math.min(1, f.life * 2)); c.fillStyle = f.c; c.fillRect(f.x - 0.6, f.y - 0.6, 1.2, 1.2); c.globalAlpha = 1; }
       });
       // snowstorm: flakes and a white-out on the far side
@@ -371,6 +378,7 @@
       state: function () {
         return {
           t: s.t, caught: s.caught, lives: s.lives, over: s.over, won: s.won, W: W, H: H,
+          shake: s.shake, fx: s.fx.filter(function (f) { return f.kind; }).map(function (f) { return { kind: f.kind, y: f.y }; }),
           sleigh: { x: s.sleigh.x, y: s.sleigh.y },
           gifts: s.gifts.map(function (g) { return { x: g.x, y: g.y, r: g.r }; }),
           obstacles: s.obs.map(function (o) { return { kind: o.kind, x: o.x, w: o.w, top: o.top, bottom: o.bottom }; }),
@@ -444,7 +452,7 @@
   // ---- start screen ----
   function levelCopy(n) {
     var c = LEVEL_CFG[n];
-    return 'Catch ' + c.target + ' gifts in ' + c.seconds + ' seconds' + (n === 2 ? '. Dodge chimneys and clouds.' : n === 3 ? '. Wind and snow!' : '.');
+    return 'Catch ' + c.target + ' gifts in ' + c.seconds + ' seconds' + (n === 1 ? '. Mind the chimneys: a bump costs a gift.' : n === 2 ? '. Dodge chimneys and clouds. A bump costs a gift and a life.' : '. Wind and snow! A bump costs a gift and a life.');
   }
   function renderLevels() {
     var ol = $('levels'), done = progress();
@@ -508,7 +516,7 @@
     $('hud-caught').textContent = '0'; $('hud-target').textContent = cfg.target;
     $('hud-time').textContent = cfg.seconds;
     hearts(cfg.lives);
-    $('stage-tip').textContent = level === 1 ? 'Catch the gifts as they fly in!' : level === 2 ? 'Dodge the chimneys and storm clouds.' : 'Arrows mean wind is coming. Hold on tight!';
+    $('stage-tip').textContent = level === 1 ? 'Catch the gifts. Bumping a chimney or cloud costs 1 gift.' : level === 2 ? 'Dodge chimneys and clouds: a bump costs 1 gift and 1 life.' : 'Arrows mean wind is coming. A bump costs 1 gift and 1 life.';
     $('paused').hidden = true; $('tada').hidden = true;
     var thisRun = run;
     run.tokenP = api('/game/start', { level: level }).then(function (r) {
@@ -520,7 +528,13 @@
     game = create($('game'), cfg, {
       seed: SEED, reduced: REDUCED, images: giftImgs, sprites: sprites,
       onCaught: function (n) { $('hud-caught').textContent = n; bump($('hud-caught').parentNode); },
-      onCrash: function (n) { hearts(n); },
+      onCrash: function (n, caught) {
+        hearts(n);
+        $('hud-caught').textContent = caught;
+        var pill = $('hud-caught').parentNode;
+        say('Bump! Minus one gift. ' + caught + ' now.');
+        if (!REDUCED) { pill.classList.remove('hit'); void pill.offsetWidth; pill.classList.add('hit'); }
+      },
       onTick: function (t) {
         var left = Math.max(0, Math.ceil(cfg.seconds - t.ms / 1000));
         if (left !== lastSec) { lastSec = left; $('hud-time').textContent = left; }

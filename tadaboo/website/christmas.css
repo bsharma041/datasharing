@@ -99,6 +99,8 @@ main { max-width: 1120px; margin: 0 auto; padding: 0 16px; }
 .pill-lives .heart.lost { fill: var(--g-line); }
 .pill-btn { margin-left: auto; cursor: pointer; width: 48px; justify-content: center; padding: 0; border-bottom-width: 4px; }
 .bump { animation: bump 160ms ease-out; }
+.hit { animation: hit 400ms ease-out; }
+@keyframes hit { 0%, 60% { transform: translateX(-3px); color: #C8102E; } 30% { transform: translateX(3px); } 100% { transform: none; } }
 @keyframes bump { 50% { transform: scale(1.15); } }
 .stage { position: relative; margin: 0 auto; width: 100%; max-width: 1100px; aspect-ratio: 16 / 9; max-height: calc(100svh - 150px); min-height: 300px; border-radius: 12px; overflow: hidden; background: #161838; border: 2px solid var(--g-line); }
 /* Phones: a taller stage (3:4) so gifts and the sleigh are bigger; the footer steps aside while playing. */

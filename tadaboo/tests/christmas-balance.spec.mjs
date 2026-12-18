@@ -1,6 +1,6 @@
-// Balance check for Santa's Sleigh Run: a scripted "move toward the nearest gift" bot (it never dodges) plays each
+// Balance check for Santa's Sleigh Run: a scripted child-like bot (chases the nearest gift; sees and dodges each obstacle only ~65% of the time, seeded) plays each
 // level on 20 seeds with the game's own engine, stepped at 60 fps without waiting for real time.
-// Bounds (retuned harder after owner play-test): L1 ≥ 90%, L2 40–85%, L3 15–45%.
+// Bounds (retuned harder after owner play-test): L1 ≥ 85%, L2 40–80%, L3 15–45%.
 // Run: PLAYWRIGHT_MODULE=<path to playwright-core> node --test tests/christmas-balance.spec.mjs
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -8,6 +8,8 @@ import { chromium, skipReason as skip, serve, WORKER } from './christmas-helpers
 
 if (skip) console.error('\n!!!!!!!! christmas-balance.spec.mjs SKIPPED: ' + skip + ' — the game balance runs did NOT happen !!!!!!!!\n');
 
+const SKILL = Number(process.env.BOT_SKILL ?? 0.65);
+const SKILL_HORIZON = 35;
 const SEEDS = Array.from({ length: 20 }, (_, i) => i + 1);
 const { server, base } = skip ? {} : await serve();
 let browser, page;
@@ -19,12 +21,17 @@ async function runs(level, viewport) {
   await page.route(WORKER + '/**', (r) => r.fulfill({ json: { open: true, left: { 1: 150, 2: 80, 3: 40 } } }));
   await page.goto(`${base}christmas?test=1&now=2026-12-22T12:00:00%2B05:30`);
   await page.locator('[data-play="1"]').click();                // shows the stage so the canvas has its real size
-  const out = await page.evaluate(({ level, seeds }) => {
+  const out = await page.evaluate(({ level, seeds, SKILL, SKILL_HORIZON }) => {
     window.__sleigh.game().destroy();
     const canvas = document.getElementById('game');
     return seeds.map((seed) => {
-      let res = null;
-      const g = window.SleighGame.create(canvas, window.SleighGame.LEVEL_CFG[level], { seed, manual: true, onEnd: (r) => { res = r; } });
+      let res = null, hits = 0;
+      const g = window.SleighGame.create(canvas, window.SleighGame.LEVEL_CFG[level], { seed, manual: true, onEnd: (r) => { res = r; }, onCrash: () => { hits++; } });
+      // A child-like player: chases the nearest gift, but with SKILL probability notices an obstacle ahead (once per
+      // obstacle, within a short horizon) and steers around it (away from the obstacle lane, or up and over a chimney).
+      let sr = (seed * 2654435761) >>> 0;
+      const rnd = () => { sr = (sr + 0x6D2B79F5) | 0; let t = Math.imul(sr ^ (sr >>> 15), 1 | sr); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
+      const seen = new WeakMap();
       g.start();
       for (let i = 0; i < 60 * 70 && !res; i++) {
         const s = g.state();
@@ -34,30 +41,41 @@ async function runs(level, viewport) {
           const d = Math.hypot(gf.x - s.sleigh.x, gf.y - s.sleigh.y);
           if (d < bd) { bd = d; best = gf; }
         }
-        if (best) g.setTarget(best.y);
+        let ty = best ? best.y : null;
+        for (const o of s.obstacles) {
+          const ahead = o.x - s.sleigh.x, horizon = SKILL_HORIZON;
+          if (ahead < -o.w - 14 || ahead > horizon) continue;
+          if (!seen.has(o)) seen.set(o, rnd() < SKILL);
+          if (!seen.get(o)) continue;
+          // keep a clearance band around the obstacle: tops of chimneys are o.top, clouds span top..bottom
+          const lo = o.kind === 'chimney' ? o.top - 14 : o.top - 11, hi = o.kind === 'chimney' ? 200 : o.bottom + 11;
+          if (ty == null) ty = s.sleigh.y;
+          if (ty > lo && ty < hi) ty = o.kind === 'chimney' ? lo : (s.sleigh.y < (o.top + o.bottom) / 2 ? lo : hi);
+        }
+        if (ty != null) g.setTarget(ty);
         g.step(1 / 60);
       }
       g.destroy();
-      return { seed, won: res.won, ms: res.ms, caught: res.caught, reason: res.reason, s: Math.round(res.ms / 100) / 10 };
+      return { seed, hits, won: res.won, ms: res.ms, caught: res.caught, reason: res.reason, s: Math.round(res.ms / 100) / 10 };
     });
-  }, { level, seeds: SEEDS });
+  }, { level, seeds: SEEDS, SKILL, SKILL_HORIZON });
   await ctx.close();
   return out;
 }
 const rate = (r) => r.filter((x) => x.won).length / r.length;
 const line = (level, vp, r) => console.log(`L${level} @${vp.width}x${vp.height}: cleared ${r.filter((x) => x.won).length}/${r.length} ` +
-  `[win ms ${r.filter((x) => x.won).map((x) => Math.round(x.ms)).sort((a,b)=>a-b)[0]}] (caught ${r.map((x) => x.caught).join(',')}; ${r.filter((x) => !x.won).map((x) => x.reason).join(',') || 'no losses'})`);
+  `[win ms ${r.filter((x) => x.won).map((x) => Math.round(x.ms)).sort((a,b)=>a-b)[0]}] (hits avg ${(r.reduce((a, x) => a + x.hits, 0) / r.length).toFixed(1)}; caught ${r.map((x) => x.caught).join(',')}; ${r.filter((x) => !x.won).map((x) => x.reason).join(',') || 'no losses'})`);
 
 test.after(async () => { await browser?.close(); server?.close(); });
 
 for (const vp of [{ width: 1280, height: 800 }, { width: 375, height: 812 }]) {
-  test(`level 1 at ${vp.width}x${vp.height}: bot clears it in ≥ 90% of 20 seeded runs`, { skip }, async () => {
+  test(`level 1 at ${vp.width}x${vp.height}: bot clears it in ≥ 85% of 20 seeded runs`, { skip }, async () => {
     const r = await runs(1, vp); line(1, vp, r);
-    assert.ok(rate(r) >= 0.9, `cleared ${rate(r) * 100}%`);
+    assert.ok(rate(r) >= 0.85, `cleared ${rate(r) * 100}%`);
   });
-  test(`level 2 at ${vp.width}x${vp.height}: 40–85% of 20 seeded runs`, { skip }, async () => {
+  test(`level 2 at ${vp.width}x${vp.height}: 40–80% of 20 seeded runs`, { skip }, async () => {
     const r = await runs(2, vp); line(2, vp, r);
-    assert.ok(rate(r) >= 0.4 && rate(r) <= 0.85, `cleared ${rate(r) * 100}%`);
+    assert.ok(rate(r) >= 0.4 && rate(r) <= 0.8, `cleared ${rate(r) * 100}%`);
   });
   test(`level 3 at ${vp.width}x${vp.height}: bot clears it in 15–45% of 20 seeded runs`, { skip }, async () => {
     const r = await runs(3, vp); line(3, vp, r);
