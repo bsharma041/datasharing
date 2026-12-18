@@ -28,9 +28,10 @@ case "${1:-}" in
           code="SANTA-${code#SANTA}"
           case "${2:-}" in
             use)     [[ "${4:-}" =~ ^TB-[0-9]{6}-[A-Z0-9]{4}$ ]] || { echo "bad order id"; exit 2; }
-                     [[ "${5:-}" =~ ^[0-9+\ ]{10,16}$ ]] || { echo "bad phone"; exit 2; }
+                     phone=$(printf '%s' "${5:-}" | tr -cd '0-9')   # keep digits only: "+91 98765-43210" -> 919876543210 (the Worker drops 91/0)
+                     [[ "$phone" =~ ^[0-9]{10,13}$ ]] || { echo "bad phone (pass it in double quotes, exactly as stored)"; exit 2; }
                      [[ "${6:-}" =~ ^[0-9]{1,5}$ ]] || { echo "bad amount"; exit 2; }
-                     out=$(curl -sS -w '\nHTTP %{http_code}' "${auth[@]}" -H 'content-type: application/json' -d "{\"orderId\":\"$4\",\"phone\":\"$5\",\"amount\":$6}" "$TADABOO_ORDERS_URL/game/coupons/$code/use") || exit 1
+                     out=$(curl -sS -w '\nHTTP %{http_code}' "${auth[@]}" -H 'content-type: application/json' -d "{\"orderId\":\"$4\",\"phone\":\"$phone\",\"amount\":$6}" "$TADABOO_ORDERS_URL/game/coupons/$code/use") || exit 1
                      printf '%s\n' "$out"
                      case "${out##*HTTP }" in 2??) ;; *) exit 1 ;; esac ;;
             release) if [ -n "${4:-}" ]; then

@@ -31,6 +31,18 @@ test('coupon use normalises the code and posts the order id', async () => {
   assert.deepEqual(r.reqs, [{ method: 'POST', path: '/game/coupons/SANTA-7KQ2/use', body: '{"orderId":"TB-261220-AB12","phone":"98765 43210","amount":100}', auth: `Bearer ${TOKEN}` }]);
 });
 
+test('coupon use normalises dashed, spaced and +91 phones to digits', async () => {
+  for (const ph of ['98765-43210', '+91-98765-43210', '+91 98765 43210', '(+91) 98765 43210', '098765 43210']) {
+    const r = await run(['coupon', 'use', 'SANTA-7KQ2', 'TB-261220-AB12', ph, '100']);
+    assert.equal(r.code, 0, ph);
+    assert.match(JSON.parse(r.reqs[0].body).phone, /^(91|0)?9876543210$/, ph);
+  }
+  const bad = await run(['coupon', 'use', 'SANTA-7KQ2', 'TB-261220-AB12', '12345', '100']);
+  assert.equal(bad.code, 2);
+  assert.match(bad.o, /bad phone/);
+  assert.equal(bad.reqs.length, 0);
+});
+
 test('coupon use needs phone and amount, and a 422 is printed with its status and exits non-zero', async () => {
   const b = await run(['coupon', 'use', 'SANTA-7KQ2', 'TB-261220-AB12']);
   assert.equal(b.code, 2);
