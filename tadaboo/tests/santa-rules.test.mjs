@@ -110,3 +110,22 @@ test('excluded ids exist in catalog.js', () => {
   for (const id of catalogIds) assert.ok(R.EXCLUDED.includes(sb.window.TADABOO.products.find(p => p.id === id).sid), id + ' sid');
   assert.equal(ids.get('chocolate-squishy'), 'Chocolate Bar Squishy');
 });
+
+test('prize pacing: season totals released evenly per IST day, unused ones roll over', () => {
+  // ceil(total × (d+1) / 12) on sale day d (0 = 20 Dec … 11 = 31 Dec)
+  assert.deepEqual(['2026-12-20', '2026-12-21', '2026-12-25', '2026-12-30', '2026-12-31'].map((d) => R.LEVELS.map((l) => R.allowedSoFar(l.level, d))),
+    [[13, 7, 4], [25, 14, 7], [75, 40, 20], [138, 74, 37], [150, 80, 40]]);
+  assert.deepEqual(R.LEVELS.map((l) => R.allowedSoFar(l.level, '2026-12-19')), [0, 0, 0], 'before the sale: none');
+  assert.deepEqual(R.LEVELS.map((l) => R.allowedSoFar(l.level, '2027-01-05')), [150, 80, 40], 'after: the season total');
+  assert.equal(R.allowedSoFar(4, '2026-12-25'), 0);
+  // left today = allowance so far − claimed so far (the season counter), never below 0; rollover is automatic
+  assert.deepEqual(R.prizesLeft(3, '2026-12-20', 0), { today: 4, season: 40, lastDay: false });
+  assert.deepEqual(R.prizesLeft(3, '2026-12-20', 4), { today: 0, season: 36, lastDay: false });
+  assert.deepEqual(R.prizesLeft(3, '2026-12-22', 4), { today: 6, season: 36, lastDay: false }, 'unused days roll over');
+  assert.deepEqual(R.prizesLeft(3, '2026-12-22', 12), { today: 0, season: 28, lastDay: false }, 'over-claimed (race) floors at 0');
+  assert.deepEqual(R.prizesLeft(3, '2026-12-31', 39), { today: 1, season: 1, lastDay: true });
+  assert.deepEqual(R.prizesLeft(1, '2026-12-31', 150), { today: 0, season: 0, lastDay: true });
+  // IST day boundary: 23:59 IST on 20 Dec is still day 0; 00:00 IST on 21 Dec is day 1
+  assert.equal(R.allowedSoFar(1, R.istDay(Date.parse('2026-12-20T23:59:59+05:30'))), 13);
+  assert.equal(R.allowedSoFar(1, R.istDay(Date.parse('2026-12-21T00:00:00+05:30'))), 25);
+});

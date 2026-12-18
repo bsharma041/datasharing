@@ -106,7 +106,8 @@ test('happy path: status → start → clear → claim → check → order reser
   const e = env();
   const st = await call(e, 'GET', '/game/status');
   assert.equal(st.status, 200);
-  assert.deepEqual(st.body, { open: true, left: { 1: 150, 2: 80, 3: 40 } });
+  // 22 Dec is sale day 2: ceil(total × 3 / 12) released so far.
+  assert.deepEqual(st.body, { open: true, left: { 1: 38, 2: 20, 3: 10 }, season: { 1: 150, 2: 80, 3: 40 }, lastDay: false });
   assert.match(st.headers.get('access-control-allow-methods'), /GET/);
   assert.equal(e.ORDERS.writes, 0, 'status writes nothing');
 
@@ -133,7 +134,8 @@ test('happy path: status → start → clear → claim → check → order reser
   assert.equal(await e.ORDERS.get('budget:1'), '1');
 
   const st2 = await call(e, 'GET', '/game/status');
-  assert.deepEqual(st2.body.left, { 1: 149, 2: 80, 3: 40 });
+  assert.deepEqual(st2.body.left, { 1: 37, 2: 20, 3: 10 });
+  assert.deepEqual(st2.body.season, { 1: 149, 2: 80, 3: 40 });
 
   const before = e.ORDERS.writes;
   const ck = await call(e, 'POST', '/game/check', { code: code.toLowerCase().replace('-', ' '), phone: '098765-43210' });
@@ -167,7 +169,7 @@ test('happy path: status → start → clear → claim → check → order reser
 
   const stats = await call(e, 'GET', '/game/stats', undefined, { owner: true, origin: '' });
   assert.equal(stats.status, 200);
-  assert.deepEqual(stats.body, { issued: { 1: 1, 2: 0, 3: 0 }, reserved: 0, used: 1 });
+  assert.deepEqual({ ...stats.body, left: undefined }, { left: undefined, issued: { 1: 1, 2: 0, 3: 0 }, reserved: 0, used: 1 });
 });
 
 test('clear refused: too fast, too few gifts, faked ms, old or tampered token', async () => {
@@ -499,14 +501,14 @@ test('owner routes: use / release a code for WhatsApp orders; stats; auth', asyn
   r = await call(e, 'POST', `/game/coupons/${code}/use`, { orderId: 'nope', phone: PHONE, amount: 100 }, { owner: true, origin: '' });
   assert.equal(r.status, 422);
   r = await call(e, 'GET', '/game/stats', undefined, { owner: true, origin: '' });
-  assert.deepEqual(r.body, { issued: { 1: 0, 2: 1, 3: 0 }, reserved: 0, used: 1 });
+  assert.deepEqual({ ...r.body, left: undefined }, { left: undefined, issued: { 1: 0, 2: 1, 3: 0 }, reserved: 0, used: 1 });
   r = await call(e, 'POST', `/game/coupons/${code}/release`, {}, { owner: true, origin: '' });
   assert.equal(r.status, 200);
   rec = await couponRec(e, code);
   assert.equal(rec.status, 'issued');
   assert.equal(rec.order, undefined);
   r = await call(e, 'GET', '/game/stats', undefined, { owner: true, origin: '' });
-  assert.deepEqual(r.body, { issued: { 1: 0, 2: 1, 3: 0 }, reserved: 0, used: 0 });
+  assert.deepEqual({ ...r.body, left: undefined }, { left: undefined, issued: { 1: 0, 2: 1, 3: 0 }, reserved: 0, used: 0 });
 });
 
 test('owner use checks the phone and amount before marking the code used', async () => {
@@ -793,4 +795,65 @@ test('at most 5 new prizes per internet connection per India day (hashed key, sh
   advance(24 * 3600e3);
   r = await claim(e, 1, '9000000007');
   assert.equal(r.status, 200, 'next India day: allowed again');
+});
+
+// ---- prize pacing (owner: spread per day) ----
+const at = (iso) => { clock = Date.parse(iso); };
+
+test('pacing: today\'s prizes run out → 409 sold-out with today: true; next IST midnight releases more (rollover)', async () => {
+  fresh();
+  const e = env();
+  at('2026-12-20T10:00:00+05:30');                                   // day 0: L3 has ceil(40/12) = 4
+  let st = await call(e, 'GET', '/game/status');
+  assert.deepEqual([st.body.left, st.body.season, st.body.lastDay], [{ 1: 13, 2: 7, 3: 4 }, { 1: 150, 2: 80, 3: 40 }, false]);
+  await e.ORDERS.put('budget:3', '4');
+  const ticket = await winTicket(e, 3);
+  let r = await call(e, 'POST', '/game/claim', { ticket, phone: PHONE });
+  assert.deepEqual([r.status, r.body.error, r.body.today], [409, 'sold-out', true]);
+  assert.equal(await e.ORDERS.get('budget:3'), '4', 'nothing given');
+  st = await call(e, 'GET', '/game/status');
+  assert.deepEqual([st.body.left[3], st.body.season[3]], [0, 36]);
+  at('2026-12-20T23:59:00+05:30');
+  st = await call(e, 'GET', '/game/status');
+  assert.equal(st.body.left[3], 0, 'still 20 Dec in India');
+  at('2026-12-21T00:00:30+05:30');                                   // day 1: 7 so far, 4 used → 3
+  st = await call(e, 'GET', '/game/status');
+  assert.equal(st.body.left[3], 3);
+  at('2026-12-23T09:00:00+05:30');                                   // day 3 with nothing claimed since: 14 − 4 = 10
+  st = await call(e, 'GET', '/game/status');
+  assert.equal(st.body.left[3], 10, 'unused days roll over');
+  r = await claim(e, 3);
+  assert.equal(r.status, 200);
+  assert.equal(await e.ORDERS.get('budget:3'), '5');
+});
+
+test('pacing: last day releases the whole season; season gone → sold-out without today', async () => {
+  fresh();
+  const e = env();
+  at('2026-12-31T20:00:00+05:30');
+  await e.ORDERS.put('budget:1', '149');
+  let st = await call(e, 'GET', '/game/status');
+  assert.deepEqual([st.body.left[1], st.body.season[1], st.body.lastDay], [1, 1, true]);
+  let r = await claim(e, 1, '9000000001');
+  assert.equal(r.status, 200, 'the 150th prize on 31 Dec');
+  r = await claim(e, 1, '9000000002');
+  assert.deepEqual([r.status, r.body.error, r.body.today], [409, 'sold-out', undefined]);
+  st = await call(e, 'GET', '/game/status');
+  assert.deepEqual([st.body.left[1], st.body.season[1]], [0, 0]);
+  // Season gone earlier than the last day: no "today" either (nothing more will come).
+  fresh();
+  const e2 = env();
+  at('2026-12-26T10:00:00+05:30');
+  await e2.ORDERS.put('budget:2', '80');
+  r = await claim(e2, 2);
+  assert.deepEqual([r.status, r.body.error, r.body.today], [409, 'sold-out', undefined]);
+});
+
+test('owner stats show prizes left today and for the season', async () => {
+  fresh();
+  const e = env();
+  await claim(e, 2);
+  const r = await call(e, 'GET', '/game/stats', undefined, { owner: true, origin: '' });
+  assert.deepEqual(r.body.left, { today: { 1: 38, 2: 19, 3: 10 }, season: { 1: 150, 2: 79, 3: 40 } });
+  assert.deepEqual(r.body.issued, { 1: 0, 2: 1, 3: 0 });
 });

@@ -1,13 +1,16 @@
 // Santa's Sleigh Run: game and coupon routes of the order inbox (imported by worker.js).
 //
-//   GET  /game/status                public → { open, left: { 1, 2, 3 } } (prizes left per level)
+//   GET  /game/status                public → { open, left: { 1, 2, 3 }, season: { 1, 2, 3 }, lastDay } (left = prizes
+//                                    left today: each level's season budget is released evenly per IST day, unused
+//                                    ones roll over: SantaRules.prizesLeft; season = left for the whole sale)
 //   POST /game/start   { level }     public → { token }: signed { level, t, n }. No KV write.
 //   POST /game/clear   { token, caught, ms }  public → { ticket } if the level was plausibly cleared:
 //                                    ms ≥ MIN_MS and at least MIN_MS passed on this clock since start, caught ≥ TARGET,
 //                                    token at most TOKEN_MIN old. Else 422 not-cleared. No KV write. The ticket keeps the
 //                                    run token's nonce, so one run gives at most one code however often it is cleared.
 //   POST /game/claim   { ticket, phone }  public → { code, level, amount, min } (existing: true if that phone already
-//                                    has a code, whatever level); 409 sold-out; 409 ticket-used (each ticket gives one
+//                                    has a code, whatever level); 409 sold-out (today: true if more are released
+//                                    tomorrow); 409 ticket-used (each ticket gives one
 //                                    code: tk:<nonce> → phone hash, kept 2 h; a spent ticket only answers for its own
 //                                    number); 429 too-many after CLAIMS_PER_IP new codes per IP per IST day
 //                                    (rlcl:<ip hmac>:<day>, 36 h); 410 closed. 5 KV writes on a new code.
@@ -18,7 +21,7 @@
 //                                    on that order → 200 { already: true, changed: false }, no write
 //   POST /game/coupons/<CODE>/release { orderId? } owner → back to issued (order and address cleared); with orderId only if
 //                                    that order holds the code; already issued on no order → 200 { already: true }, no write
-//   GET  /game/stats                           owner → { issued: { 1, 2, 3 }, reserved, used }
+//   GET  /game/stats                           owner → { issued: { 1, 2, 3 }, reserved, used, left: { today, season } }
 //
 // /order with `fields.coupon` (the line "Santa code: SANTA-XXXX −₹N") calls couponForOrder, then reserveCoupon;
 // setStatus calls couponOnStatus (won → used, rejected → issued again); so does a buyer cancel (/order/cancel).
@@ -203,11 +206,17 @@ async function readJson(req, max = 2000) {
   try { const b = JSON.parse(text); return isObj(b) ? b : null; } catch { return null; }
 }
 
+// Prizes left per level: today (the paced allowance so far minus the season counter) and for the season.
+async function prizesLeft(env) {
+  const day = today(), used = await Promise.all(R.LEVELS.map((l) => env.ORDERS.get(`budget:${l.level}`)));
+  const out = { today: {}, season: {}, lastDay: day >= R.WINDOW.to };
+  R.LEVELS.forEach((l, i) => { const p = R.prizesLeft(l.level, day, used[i]); out.today[l.level] = p.today; out.season[l.level] = p.season; });
+  return out;
+}
+
 async function status(env, h) {
-  const used = await Promise.all(R.LEVELS.map((l) => env.ORDERS.get(`budget:${l.level}`)));
-  const left = {};
-  R.LEVELS.forEach((l, i) => { left[l.level] = Math.max(0, l.budget - (Number(used[i]) || 0)); });
-  return json({ open: isOpen(), left }, 200, h);
+  const p = await prizesLeft(env);
+  return json({ open: isOpen(), left: p.today, season: p.season, lastDay: p.lastDay }, 200, h);
 }
 
 async function start(req, env, h) {
@@ -255,7 +264,9 @@ async function claim(req, env, h) {
   const claims = Number(await env.ORDERS.get(rk)) || 0;
   if (claims >= CLAIMS_PER_IP) return json({ success: false, error: 'too-many' }, 429, h);
   const lv = levelOf(tk.level), used = Number(await env.ORDERS.get(`budget:${lv.level}`)) || 0;
-  if (used >= lv.budget) return json({ success: false, error: 'sold-out' }, 409, h);
+  // Paced: only the prizes released so far (see SantaRules.prizesLeft). today: true = more come at IST midnight.
+  const left = R.prizesLeft(lv.level, today(), used);
+  if (left.today <= 0) return json({ success: false, error: 'sold-out', ...(left.season > 0 && !left.lastDay ? { today: true } : {}) }, 409, h);
   let code = '';
   for (let i = 0; i < 8 && !code; i++) { const c = newCode(); if (!(await env.ORDERS.get(`coupon:${c}`))) code = c; }
   if (!code) return json({ success: false, error: 'busy' }, 503, h);
@@ -328,7 +339,8 @@ async function stats(env) {
     }
     cursor = page.list_complete ? null : page.cursor;
   } while (cursor);
-  return json(out);
+  const p = await prizesLeft(env);
+  return json({ ...out, left: { today: p.today, season: p.season } });
 }
 
 // Every /game/* request. h: CORS headers for this origin (null if not allowed); owner: owner token given.

@@ -99,9 +99,30 @@
     return day >= WINDOW.from && day <= WINDOW.to;
   }
 
+  // Prize pacing: each level's season budget is released evenly over the sale days (IST), unused prizes roll over.
+  // On sale day d (0 = WINDOW.from) the prizes allowed so far are ceil(budget × (d + 1) / days); the whole budget
+  // from the last day on, none before the first.
+  var DAY_MS = 864e5;
+  var SALE_DAYS = Math.round((Date.parse(WINDOW.to) - Date.parse(WINDOW.from)) / DAY_MS) + 1;
+  function allowedSoFar(level, day) {
+    var lv = null;
+    LEVELS.forEach(function (x) { if (x.level === level) lv = x; });
+    if (!lv || !(day >= WINDOW.from)) return 0;
+    var d = Math.round((Date.parse(day) - Date.parse(WINDOW.from)) / DAY_MS);
+    return d >= SALE_DAYS - 1 ? lv.budget : Math.ceil(lv.budget * (d + 1) / SALE_DAYS);
+  }
+  // claimed: codes given so far this season (the Worker's budget:<level> counter).
+  function prizesLeft(level, day, claimed) {
+    var lv = null, c = Number(claimed) || 0;
+    LEVELS.forEach(function (x) { if (x.level === level) lv = x; });
+    var season = lv ? Math.max(0, lv.budget - c) : 0;
+    return { today: Math.min(season, Math.max(0, allowedSoFar(level, day) - c)), season: season, lastDay: day >= WINDOW.to };
+  }
+
   root.SantaRules = Object.freeze({
     LEVELS: LEVELS, WINDOW: WINDOW, EXCLUDED: EXCLUDED, CODE_RE: CODE_RE, ALPHABET: ALPHABET,
     normPhone: normPhone, normCode: normCode, eligibleTotal: eligibleTotal, gameAmount: gameAmount,
     couponLine: couponLine, parseCouponLine: parseCouponLine, spread: spread, istDay: istDay, inWindow: inWindow,
+    SALE_DAYS: SALE_DAYS, allowedSoFar: allowedSoFar, prizesLeft: prizesLeft,
   });
 })(globalThis);
