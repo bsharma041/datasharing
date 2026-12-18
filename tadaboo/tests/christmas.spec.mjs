@@ -207,8 +207,9 @@ test('a sold-out level still plays and says the prizes are all claimed', { skip 
   await page.waitForSelector('#screen-win:not([hidden])');
   // Cleared, but no prize to claim: no amount badge, no "you unlocked", honest copy, no "tomorrow" (season totals).
   assert.ok(await page.locator('#prize-amount').isHidden(), 'no prize badge');
-  assert.equal(await page.locator('#prize-title').textContent(), 'Level 1 cleared! TADA!');
-  assert.equal(await page.locator('#prize-copy').textContent(), 'Great flying! All ₹50 prizes have been claimed. Your 10% Christmas discount still applies. Level 2 still has prizes.');
+  assert.equal(await page.locator('#prize-title').textContent(), 'Great flying! TADA!');
+  assert.equal(await page.locator('#prize-kicker').textContent(), 'Level 1 cleared');
+  assert.equal(await page.locator('#prize-copy').textContent(), 'All ₹50 prizes have been claimed. Your 10% Christmas discount still applies. Level 2 still has prizes.');
   const card = flat(await page.locator('#prize').textContent());
   assert.doesNotMatch(card, /unlocked|tomorrow|keep ₹50|play on for more/i);
   assert.ok(await page.locator('#prize-note').isHidden());
@@ -675,7 +676,7 @@ for (const [name, opts, re] of [
     await page.evaluate(() => window.__sleigh.forceWin());
     await page.waitForSelector('#screen-win:not([hidden])');
     assert.ok(await page.locator('#prize-amount').isHidden());
-    assert.equal(await page.locator('#prize-title').textContent(), 'Level 1 cleared!');
+    assert.equal(await page.locator('#prize-title').textContent(), 'Nice flying!');
     assert.ok(await page.locator('#prize-copy').isHidden());
     assert.match(await page.locator('#prize-note').textContent(), re);
     assert.doesNotMatch(flat(await page.locator('#prize').textContent()), /unlocked|keep ₹50/);

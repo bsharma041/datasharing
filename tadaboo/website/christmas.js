@@ -612,11 +612,11 @@
     // Only a prize that can be claimed is celebrated: otherwise no amount badge and no "you unlocked".
     $('prize-amount').hidden = !ok;
     $('prize-title').textContent = ok ? 'You unlocked ' + rupee(l.amount) + ' off orders of ' + rupee(l.min) + '+'
-      : how === 'ok' ? 'Level ' + n + ' cleared! TADA!' : 'Level ' + n + ' cleared!';
+      : how === 'ok' ? 'Great flying! TADA!' : 'Nice flying!';
     // Sold out: the budgets are for the whole sale, so no "try again tomorrow".
     $('prize-copy').textContent = ok ? (n < 3 ? 'Stop here and keep ' + rupee(l.amount) + ' off, or play on for more. TADA!'
       : 'You flew through the snowstorm! The biggest prize is yours. TADA!')
-      : how === 'ok' ? 'Great flying! All ' + rupee(l.amount) + ' prizes have been claimed. Your 10% Christmas discount still applies.' +
+      : how === 'ok' ? 'All ' + rupee(l.amount) + ' prizes have been claimed. Your 10% Christmas discount still applies.' +
         (nextLeft ? ' Level ' + (n + 1) + ' still has prizes.' : '')
       : '';
     var note = $('prize-note');
@@ -769,7 +769,7 @@
         if (r.status === 409 && b.error === 'sold-out') {
           if (status && status.left) status.left[level] = 0;
           $('prize-amount').hidden = true;
-          $('prize-title').textContent = 'Level ' + level + ' cleared! TADA!';
+          $('prize-title').textContent = 'Great flying! TADA!';
           return claimDone(level, 'Sorry! All ' + rupee(LV[level].amount) + ' prizes for this level have just been claimed. Your 10% Christmas discount still applies.' +
             (level < 3 ? ' You can still play the next level.' : ''), false);
         }
