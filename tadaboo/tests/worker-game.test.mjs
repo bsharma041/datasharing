@@ -124,7 +124,7 @@ test('happy path: status → start → clear → claim → check → order reser
   assert.equal(cl.body.level, 1);
   assert.equal(cl.body.amount, 50);
   assert.equal(cl.body.min, 499);
-  assert.equal(e.ORDERS.writes, 4, 'claim: coupon, phone map, budget, used ticket');
+  assert.equal(e.ORDERS.writes, 5, 'claim: coupon, phone map, budget, used ticket, per-IP count');
   const code = cl.body.code;
   const rec = await couponRec(e, code);
   assert.equal(rec.status, 'issued');
@@ -198,9 +198,13 @@ test('clear refused: too fast, too few gifts, faked ms, old or tampered token', 
   assert.equal(r.status, 422, 'L3 needs 19 500 ms');
 
   t = await start();
-  advance(16 * 60e3);
+  advance(29 * 60e3);
   r = await call(e, 'POST', '/game/clear', { token: t, caught: 12, ms: 11500 });
-  assert.equal(r.status, 422, 'token older than 15 min');
+  assert.equal(r.status, 200, 'a long pause (29 min) still counts');
+  t = await start();
+  advance(31 * 60e3);
+  r = await call(e, 'POST', '/game/clear', { token: t, caught: 12, ms: 11500 });
+  assert.equal(r.status, 422, 'token older than 30 min');
 
   t = await start(1);
   const [p, sig] = t.split('.');
@@ -231,7 +235,7 @@ test('claim twice with the same phone in another format → same code, nothing n
   assert.equal(b.body.existing, true);
   assert.equal(b.body.level, 1, 'keeps the first prize');
   assert.equal(b.body.amount, 50);
-  assert.equal(e.ORDERS.writes, w, 'no extra writes');
+  assert.equal(e.ORDERS.writes, w + 1, 'no new code: only the second ticket is marked spent (tk:)');
   assert.equal(await e.ORDERS.get('budget:3'), null);
 });
 
@@ -703,4 +707,90 @@ test('/hit: a visit to the game page is counted as land "game" (one write), unkn
   assert.equal(e.ORDERS.writes, 2);
   const keys = [...e.ORDERS.m.keys()].filter((k) => k.startsWith('v:')).map((k) => k.split(':').slice(2, 5).join(':')).sort();
   assert.deepEqual(keys, ['n:direct:game', 'r:direct:unknown']);
+});
+
+// ---- fix wave 2 ----
+
+test('owner use/release are idempotent: already in that state → 200 already, no KV write', async () => {
+  fresh();
+  const e = env();
+  const code = (await claim(e, 2)).body.code;
+  const O = { owner: true, origin: '' };
+  let r = await call(e, 'POST', `/game/coupons/${code}/release`, { orderId: 'TB-261222-WA01' }, O);
+  assert.equal(r.status, 200);
+  assert.deepEqual([r.body.already, r.body.changed, r.body.status], [true, false, 'issued'], 'never used: already issued');
+  let w = e.ORDERS.writes;
+  r = await call(e, 'POST', `/game/coupons/${code}/release`, {}, O);
+  assert.deepEqual([r.status, r.body.already], [200, true]);
+  assert.equal(e.ORDERS.writes, w, 'release of an issued code writes nothing');
+  r = await call(e, 'POST', `/game/coupons/${code}/use`, { orderId: 'TB-261222-WA01', phone: PHONE, amount: 100 }, O);
+  assert.deepEqual([r.status, r.body.already, r.body.changed], [200, undefined, true]);
+  w = e.ORDERS.writes;
+  for (let i = 0; i < 3; i++) {                     // the hourly step 3b repeating itself
+    r = await call(e, 'POST', `/game/coupons/${code}/use`, { orderId: 'TB-261222-WA01', phone: PHONE, amount: 100 }, O);
+    assert.deepEqual([r.status, r.body.success, r.body.already, r.body.changed, r.body.status, r.body.order], [200, true, true, false, 'used', 'TB-261222-WA01']);
+  }
+  assert.equal(e.ORDERS.writes, w, 'use on the same order again writes nothing');
+  // The checks still come first: a wrong phone or amount is refused even when the code is already used on this order.
+  r = await call(e, 'POST', `/game/coupons/${code}/use`, { orderId: 'TB-261222-WA01', phone: '9123456780', amount: 100 }, O);
+  assert.equal(r.status, 422);
+  r = await call(e, 'POST', `/game/coupons/${code}/release`, { orderId: 'TB-261222-WA01' }, O);
+  assert.deepEqual([r.status, r.body.status, r.body.already], [200, 'issued', undefined], 'a real release still writes');
+  assert.ok(e.ORDERS.writes > w);
+});
+
+test('a run gives one prize: clearing the same token again gives a ticket that is already spent', async () => {
+  fresh();
+  const e = env();
+  const s = await call(e, 'POST', '/game/start', { level: 3 });
+  advance(MIN_MS[3] + 500);
+  const t1 = (await call(e, 'POST', '/game/clear', { token: s.body.token, caught: 25, ms: 20000 })).body.ticket;
+  const t2 = (await call(e, 'POST', '/game/clear', { token: s.body.token, caught: 25, ms: 20000 })).body.ticket;
+  assert.ok(t1 && t2);
+  let r = await call(e, 'POST', '/game/claim', { ticket: t1, phone: PHONE });
+  assert.equal(r.status, 200);
+  r = await call(e, 'POST', '/game/claim', { ticket: t2, phone: '9123456780' });
+  assert.deepEqual([r.status, r.body.error], [409, 'ticket-used'], 'second ticket from the same run');
+  assert.equal(await e.ORDERS.get('budget:3'), '1');
+});
+
+test('a spent ticket cannot look up another phone\'s code', async () => {
+  fresh();
+  const e = env();
+  const other = (await claim(e, 1, '9123456780')).body.code;     // someone else's prize
+  const ticket = await winTicket(e, 2);
+  let r = await call(e, 'POST', '/game/claim', { ticket, phone: PHONE });
+  assert.equal(r.status, 200);
+  r = await call(e, 'POST', '/game/claim', { ticket, phone: '9123456780' });
+  assert.deepEqual([r.status, r.body.error, r.body.code], [409, 'ticket-used', undefined], 'no code for another number');
+  // A fresh ticket and a number that already has a prize: that number's code comes back (lost code), once per ticket.
+  const t2 = await winTicket(e, 1);
+  r = await call(e, 'POST', '/game/claim', { ticket: t2, phone: '+91 91234 56780' });
+  assert.deepEqual([r.status, r.body.code, r.body.existing], [200, other, true]);
+  r = await call(e, 'POST', '/game/claim', { ticket: t2, phone: PHONE });
+  assert.equal(r.status, 409, 'that ticket is now spent on the first number');
+});
+
+test('at most 5 new prizes per internet connection per India day (hashed key, short TTL)', async () => {
+  fresh();
+  const e = env();
+  const phones = ['9000000001', '9000000002', '9000000003', '9000000004', '9000000005', '9000000006'];
+  for (let i = 0; i < 5; i++) assert.equal((await claim(e, 1, phones[i])).status, 200, `claim ${i + 1}`);
+  let r = await claim(e, 1, phones[5]);
+  assert.deepEqual([r.status, r.body.error], [429, 'too-many']);
+  assert.equal(r.headers.get('access-control-allow-origin'), ORIGIN);
+  assert.equal(await e.ORDERS.get('budget:1'), '5', 'the refused claim used no prize');
+  r = await claim(e, 1, phones[0]);
+  assert.equal(r.status, 200, 'a number that already has a prize still gets it back');
+  const keys = [...e.ORDERS.m.keys()].filter((k) => k.startsWith('rlcl:'));
+  assert.equal(keys.length, 1);
+  assert.ok(!keys[0].includes('1.1.1.1'), 'IP is not stored in the key');
+  const ttl = e.ORDERS.m.get(keys[0]).ttl;
+  assert.ok(ttl > 0 && ttl <= 2 * 86400, `ttl ${ttl}`);
+  const t = await winTicket(e, 1);
+  r = await call(e, 'POST', '/game/claim', { ticket: t, phone: phones[5] }, { ip: '2.2.2.2' });
+  assert.equal(r.status, 200, 'another connection is not affected');
+  advance(24 * 3600e3);
+  r = await claim(e, 1, '9000000007');
+  assert.equal(r.status, 200, 'next India day: allowed again');
 });

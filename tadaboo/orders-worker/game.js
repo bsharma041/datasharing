@@ -4,15 +4,20 @@
 //   POST /game/start   { level }     public → { token }: signed { level, t, n }. No KV write.
 //   POST /game/clear   { token, caught, ms }  public → { ticket } if the level was plausibly cleared:
 //                                    ms ≥ MIN_MS and at least MIN_MS passed on this clock since start, caught ≥ TARGET,
-//                                    token at most TOKEN_MIN old. Else 422 not-cleared. No KV write.
+//                                    token at most TOKEN_MIN old. Else 422 not-cleared. No KV write. The ticket keeps the
+//                                    run token's nonce, so one run gives at most one code however often it is cleared.
 //   POST /game/claim   { ticket, phone }  public → { code, level, amount, min } (existing: true if that phone already
 //                                    has a code, whatever level); 409 sold-out; 409 ticket-used (each ticket gives one
-//                                    code: tk:<nonce>, kept 2 h); 410 closed. 4 KV writes on a new code.
+//                                    code: tk:<nonce> → phone hash, kept 2 h; a spent ticket only answers for its own
+//                                    number); 429 too-many after CLAIMS_PER_IP new codes per IP per IST day
+//                                    (rlcl:<ip hmac>:<day>, 36 h); 410 closed. 5 KV writes on a new code.
 //   POST /game/check   { code, phone }    public → { ok: true, level, amount, min } | { ok: false, reason }
 //                                    (unknown | phone | used | expired). Failures other than expired count per IP per
 //                                    hour (rlg:<ip>:<hour>); after CHECK_FAILS → 429. A successful check writes nothing.
-//   POST /game/coupons/<CODE>/use { orderId }  owner → marks the code used on that order (WhatsApp orders)
-//   POST /game/coupons/<CODE>/release { orderId? } owner → back to issued (order and address cleared); with orderId only if that order holds the code
+//   POST /game/coupons/<CODE>/use { orderId }  owner → marks the code used on that order (WhatsApp orders); already used
+//                                    on that order → 200 { already: true, changed: false }, no write
+//   POST /game/coupons/<CODE>/release { orderId? } owner → back to issued (order and address cleared); with orderId only if
+//                                    that order holds the code; already issued on no order → 200 { already: true }, no write
 //   GET  /game/stats                           owner → { issued: { 1, 2, 3 }, reserved, used }
 //
 // /order with `fields.coupon` (the line "Santa code: SANTA-XXXX −₹N") calls couponForOrder, then reserveCoupon;
@@ -34,7 +39,7 @@ const LEVEL = Object.fromEntries(R.LEVELS.map((l) => [l.level, l]));
 // 1, 2 or 3 as a number only (never a key like __proto__ or constructor).
 const levelOf = (x) => (Number.isInteger(x) && Object.hasOwn(LEVEL, x) ? LEVEL[x] : null);
 const MIN_MS = { 1: 11000, 2: 14500, 3: 19500 }, TARGET = { 1: 12, 2: 18, 3: 25 };
-const TOKEN_MIN = 15, TICKET_HOURS = 2, CHECK_FAILS = 20;
+const TOKEN_MIN = 30, TICKET_HOURS = 2, CHECK_FAILS = 20, CLAIMS_PER_IP = 5;
 const KEEP_UNTIL = Date.parse('2027-01-31T23:59:59+05:30');
 const keep = (extra = {}) => ({ ...extra, expirationTtl: Math.max(60, Math.floor((KEEP_UNTIL - Date.now()) / 1000)) });
 const ORDER_ID = /^TB-\d{6}-[A-Z0-9]{4}$/;
@@ -219,7 +224,8 @@ async function clear(req, env, h) {
   if (!tok) return no();
   const lv = tok.level, age = Date.now() - tok.t, ms = Number(b.ms), caught = Number(b.caught);
   if (age > TOKEN_MIN * 60e3 || age < MIN_MS[lv] || !(ms >= MIN_MS[lv]) || !Number.isInteger(caught) || caught < TARGET[lv]) return no();
-  return json({ ticket: await sign(env, 'ticket', { level: lv, t: Date.now(), n: crypto.randomUUID() }) }, 200, h);
+  // The ticket carries the run's own nonce: clearing the same run again gives a ticket that tk:<n> already marks spent.
+  return json({ ticket: await sign(env, 'ticket', { level: lv, t: Date.now(), n: tok.n }) }, 200, h);
 }
 
 async function claim(req, env, h) {
@@ -230,14 +236,24 @@ async function claim(req, env, h) {
   const phone = R.normPhone(b.phone);
   if (!phone) return json({ success: false, error: 'phone' }, 422, h);
   const ph = await phoneHash(env, phone);
+  // tk:<nonce> holds the phone hash the ticket was spent on: one ticket serves one number, so a spent ticket can't
+  // be used to look up other numbers' codes. The same number retrying (lost reply) gets its code back.
+  const spent = await env.ORDERS.get(`tk:${tk.n}`);
+  if (spent && spent !== ph) return json({ success: false, error: 'ticket-used' }, 409, h);
   const had = await env.ORDERS.get(`cph:${ph}`);
   if (had) {
     const rec = await env.ORDERS.get(`coupon:${had}`, 'json');
-    if (isObj(rec)) return json({ code: had, level: rec.level, amount: rec.amount, min: rec.min, existing: true }, 200, h);
+    if (isObj(rec)) {
+      if (!spent) await env.ORDERS.put(`tk:${tk.n}`, ph, { expirationTtl: TICKET_HOURS * 3600 + 60 });
+      return json({ code: had, level: rec.level, amount: rec.amount, min: rec.min, existing: true }, 200, h);
+    }
   }
-  // One code per ticket: a ticket already claimed (for another phone) is refused. The same phone retrying after a
-  // lost reply got its code back above, before this.
-  if (await env.ORDERS.get(`tk:${tk.n}`)) return json({ success: false, error: 'ticket-used' }, 409, h);
+  if (spent) return json({ success: false, error: 'ticket-used' }, 409, h);
+  // At most CLAIMS_PER_IP new codes per connection per India day. The key holds an HMAC of the IP, never the IP.
+  const ip = req.headers.get('cf-connecting-ip') || 'unknown';
+  const rk = `rlcl:${(await mac(env.GAME_SECRET, `ip:${ip}`)).slice(0, 32)}:${today()}`;
+  const claims = Number(await env.ORDERS.get(rk)) || 0;
+  if (claims >= CLAIMS_PER_IP) return json({ success: false, error: 'too-many' }, 429, h);
   const lv = levelOf(tk.level), used = Number(await env.ORDERS.get(`budget:${lv.level}`)) || 0;
   if (used >= lv.budget) return json({ success: false, error: 'sold-out' }, 409, h);
   let code = '';
@@ -247,7 +263,8 @@ async function claim(req, env, h) {
   await putCoupon(env, code, rec);
   await env.ORDERS.put(`cph:${ph}`, code, keep());
   await env.ORDERS.put(`budget:${lv.level}`, String(used + 1), keep());
-  await env.ORDERS.put(`tk:${tk.n}`, '1', { expirationTtl: TICKET_HOURS * 3600 + 60 });
+  await env.ORDERS.put(`tk:${tk.n}`, ph, { expirationTtl: TICKET_HOURS * 3600 + 60 });
+  await env.ORDERS.put(rk, String(claims + 1), { expirationTtl: 36 * 3600 });
   return json({ code, level: rec.level, amount: rec.amount, min: rec.min }, 200, h);
 }
 
@@ -276,8 +293,11 @@ async function ownerUse(req, env, code) {
   if (!phone || !same(await phoneHash(env, phone), rec.ph)) return json({ success: false, error: 'mismatch', reason: 'phone' }, 422);
   if (Number(b?.amount) !== rec.amount) return json({ success: false, error: 'mismatch', reason: 'amount' }, 422);
   if (rec.status !== 'issued' && rec.order !== orderId) return json({ success: false, error: 'used', status: rec.status, order: rec.order || '' }, 409);
+  const done = { success: true, code, status: 'used', order: orderId, level: rec.level, amount: rec.amount, min: rec.min };
+  // Already used on this very order (the hourly step 3b repeats itself): nothing to write.
+  if (rec.status === 'used' && rec.order === orderId) return json({ ...done, changed: false, already: true });
   await putCoupon(env, code, { ...rec, status: 'used', order: orderId });
-  return json({ success: true, code, status: 'used', order: orderId, level: rec.level, amount: rec.amount, min: rec.min });
+  return json({ ...done, changed: true });
 }
 
 async function ownerRelease(req, env, code) {
@@ -289,6 +309,8 @@ async function ownerRelease(req, env, code) {
   // With an orderId, free the code only if that order holds it (same guard as couponOnStatus): repeating a
   // release for a cancelled order must never free a code that has since gone to another order.
   if (orderId && rec.order && rec.order !== orderId) return json({ success: true, code, status: rec.status, changed: false, order: rec.order, note: 'held by another order: unchanged' });
+  // Already free (issued, on no order): nothing to write.
+  if (rec.status === 'issued' && !rec.order) return json({ success: true, code, status: 'issued', changed: false, already: true });
   await release(env, code, rec);
   return json({ success: true, code, status: 'issued' });
 }

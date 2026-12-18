@@ -89,3 +89,15 @@ test('a 409 from the Worker shows its body and fails', async () => {
   assert.match(r.o, /"error":"used"/);
   assert.match(r.o, /HTTP 409/);
 });
+
+test('coupon use/release already in that state: exit 0 (step 3b treats it as done, not STOP)', async () => {
+  const u = await run(['coupon', 'use', 'SANTA-7KQ2', 'TB-261220-AB12', '9876543210', '100'], [200, '{"success":true,"status":"used","changed":false,"already":true}']);
+  assert.equal(u.code, 0);
+  assert.match(u.o, /already used on this order: nothing changed/);
+  const r = await run(['coupon', 'release', 'SANTA-7KQ2', 'TB-261220-AB12'], [200, '{"success":true,"status":"issued","changed":false,"already":true}']);
+  assert.equal(r.code, 0);
+  assert.match(r.o, /"already":true/);
+  const first = await run(['coupon', 'use', 'SANTA-7KQ2', 'TB-261220-AB12', '9876543210', '100'], [200, '{"success":true,"status":"used","changed":true}']);
+  assert.equal(first.code, 0);
+  assert.doesNotMatch(first.o, /already/);
+});
