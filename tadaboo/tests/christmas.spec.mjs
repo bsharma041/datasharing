@@ -544,6 +544,44 @@ for (const level of [1, 2, 3]) {
   });
 }
 
+// On a phone the stage is narrow, so the sleigh takes longer than the 1.5 s grace to pass a chimney's roof: the same
+// obstacle must still cost at most 1 gift (and 1 life), however long the sleigh stays on it.
+test('375 px, sleigh held low: each obstacle costs at most 1 gift and 1 life', { skip }, async () => {
+  const { page, context } = await open({ size: { width: 375, height: 812 } });
+  await page.waitForSelector('[data-play="1"]'); await page.locator('[data-play="1"]').click();
+  const out = await page.evaluate(() => {
+    window.__sleigh.game().destroy();
+    const res = [];
+    for (const level of [1, 2, 3]) {
+      for (let seed = 1; seed <= 8; seed++) {
+        const base = window.SleighGame.LEVEL_CFG[level];
+        const cfg = Object.assign({}, base, { lives: Infinity, wind: false, seconds: 50, target: 999 });
+        const per = new Map();
+        let crashes = 0, g = null;
+        g = window.SleighGame.create(document.getElementById('game'), cfg, { seed, manual: true, onCrash: () => {
+          crashes++;
+          // The obstacle that just hit is the one now marked hit and not yet counted; none means one hit twice.
+          const fresh = g.state().obstacles.filter((o) => o.hit && !per.has(o.id));
+          if (fresh.length !== 1) per.set('again' + crashes, 2);
+          else per.set(fresh[0].id, 1);
+        } });
+        g.start(); g.setTarget(93);
+        for (let i = 0; i < 60 * 50; i++) g.step(1 / 60);
+        const st = g.state();
+        g.destroy();
+        res.push({ level, seed, crashes, most: Math.max(0, ...per.values()), ids: per.size, W: st.W });
+      }
+    }
+    return res;
+  });
+  assert.ok(out[0].W < 100, `phone stage is narrow (W ${out[0].W})`);
+  assert.ok(out.some((r) => r.crashes > 0), 'the low sleigh does hit things');
+  for (const r of out) {
+    assert.ok(r.most <= 1, `L${r.level} seed ${r.seed}: one obstacle hit ${r.most} times (${r.crashes} hits from ${r.ids} obstacles)`);
+  }
+  await context.close();
+});
+
 test('level 2/3: losing all 3 lives ends the run with reason crash', { skip }, async () => {
   const r = await penaltyRun(2, { want: 0 });          // dive straight away; keep the run going until it ends
   assert.ok(r.hits.length >= 1);

@@ -1,4 +1,4 @@
-// Balance check for Santa's Sleigh Run: a scripted child-like bot (chases the nearest gift; sees and dodges each obstacle only ~65% of the time, seeded) plays each
+// Balance check for Santa's Sleigh Run: a scripted bot (chases the nearest gift; dodges obstacles it notices, seeded; see the note in runs()) plays each
 // level on 20 seeds with the game's own engine, stepped at 60 fps without waiting for real time.
 // Bounds (retuned harder after owner play-test): L1 ≥ 85%, L2 55–90%, L3 35–70% (balanced after phone play-test: fewer obstacles in L2-3).
 // Run: PLAYWRIGHT_MODULE=<path to playwright-core> node --test tests/christmas-balance.spec.mjs
@@ -27,8 +27,11 @@ async function runs(level, viewport) {
     return seeds.map((seed) => {
       let res = null, hits = 0;
       const g = window.SleighGame.create(canvas, window.SleighGame.LEVEL_CFG[level], { seed, manual: true, onEnd: (r) => { res = r; }, onCrash: () => { hits++; } });
-      // A child-like player: chases the nearest gift, but with SKILL probability notices an obstacle ahead (once per
-      // obstacle, within a short horizon) and steers around it (away from the obstacle lane, or up and over a chimney).
+      // A child-like player: chases the nearest gift and, within a short horizon, steers around obstacles it notices
+      // (away from the obstacle lane, or up and over a chimney). Note: state() returns new objects every frame, so the
+      // WeakMap below re-rolls the SKILL chance on every frame, not once per obstacle: the bot is steadier than "65% of
+      // obstacles" suggests. Kept as is on purpose: it is a deterministic regression lock on the owner-approved tuning
+      // (hand-played on a phone), not a model of a real child. Re-keying it on the obstacle id would move every bound.
       let sr = (seed * 2654435761) >>> 0;
       const rnd = () => { sr = (sr + 0x6D2B79F5) | 0; let t = Math.imul(sr ^ (sr >>> 15), 1 | sr); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
       const seen = new WeakMap();

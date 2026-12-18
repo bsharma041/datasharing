@@ -61,7 +61,7 @@
     var s = {
       t: 0, caught: 0, lives: cfg.lives, over: false, won: false, running: false,
       sleigh: { x: 30, y: 50, vy: 0, ty: 50, inv: 0, tilt: 0 },
-      gifts: [], obs: [], fx: [], flakes: [],
+      gifts: [], obs: [], fx: [], flakes: [], obsN: 0,
       giftT: 0.4, obsT: cfg.obstacleMs ? 1.6 : 0, lastY: 50,
       wind: { f: 0, from: 0, to: 0, peak: 0, next: 4, warn: 0 },
       shake: 0, bg: 0,
@@ -111,11 +111,11 @@
         var h = 30 + rng() * 26, lowest = Math.max.apply(null, near.concat([0]));   // chimney rising from a rooftop
         h = Math.min(h, H - lowest - 11);
         if (h < 22) return;
-        s.obs.push({ kind: 'chimney', x: x, w: 12, top: H - h, bottom: H, roof: H - h * 0.4 });
+        s.obs.push({ id: ++s.obsN, kind: 'chimney', x: x, w: 12, top: H - h, bottom: H, roof: H - h * 0.4 });
       } else {
         for (var i = 0; i < 6; i++) {                                                  // storm cloud
           var cy = 14 + rng() * 46, ok = near.every(function (y) { return y < cy - 6 - 11 || y > cy + 6 + 9; });
-          if (ok) return void s.obs.push({ kind: 'cloud', x: x, w: 28, top: cy - 6, bottom: cy + 6, cy: cy, bob: rng() * 6.28 });
+          if (ok) return void s.obs.push({ id: ++s.obsN, kind: 'cloud', x: x, w: 28, top: cy - 6, bottom: cy + 6, cy: cy, bob: rng() * 6.28 });
         }
       }
     }
@@ -179,7 +179,7 @@
         o.x -= vx * dt;
         if (o.kind === 'cloud') { o.cy += Math.sin(sec * 1.5 + o.bob) * 4 * dt; o.top = o.cy - 6; o.bottom = o.cy + 6; }
         if (o.x + o.w < -30) { s.obs.splice(j, 1); continue; }
-        if (sl.inv > 0) continue;
+        if (sl.inv > 0 || o.hit) continue;                 // each obstacle can cost at most one gift (and one life)
         var hit;
         if (o.kind === 'chimney') {
           hit = (bx1 > o.x + 1 && bx0 < o.x + o.w - 1 && by1 > o.top + 2) ||
@@ -188,7 +188,8 @@
           hit = bx1 > o.x + 5 && bx0 < o.x + o.w - 5 && by1 > o.cy - 3.5 && by0 < o.cy + 3.5;   // forgiving: the fluffy edge doesn't count
         }
         if (hit) {
-          sl.inv = 1.5;                                   // grace: one touch costs one gift, never more
+          o.hit = true;                                   // this obstacle never hits again (a narrow phone stage takes
+          sl.inv = 1.5;                                   // longer than the grace to fly past it); grace for the next ones
           if (s.lives !== Infinity) s.lives--;
           if (s.caught > 0) s.caught--;                   // the count is the net count and never goes below 0
           s.fx.push({ kind: 'minus', x: sl.x + 2, y: sl.y - 8, life: 0.9 });
@@ -381,7 +382,7 @@
           shake: s.shake, fx: s.fx.filter(function (f) { return f.kind; }).map(function (f) { return { kind: f.kind, y: f.y }; }),
           sleigh: { x: s.sleigh.x, y: s.sleigh.y },
           gifts: s.gifts.map(function (g) { return { x: g.x, y: g.y, r: g.r }; }),
-          obstacles: s.obs.map(function (o) { return { kind: o.kind, x: o.x, w: o.w, top: o.top, bottom: o.bottom }; }),
+          obstacles: s.obs.map(function (o) { return { id: o.id, hit: !!o.hit, kind: o.kind, x: o.x, w: o.w, top: o.top, bottom: o.bottom }; }),
         };
       },
       forceWin: function () { if (s.over) return; s.caught = Math.max(s.caught, cfg.target); s.t = Math.max(s.t, cfg.minMs); end(true, 'target'); },
