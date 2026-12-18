@@ -1,5 +1,6 @@
 <!-- Prompt of the cloud routine "TadaBoo: hourly website + Stockroom refresh" (claude.ai/code/routines, cron "30 2-16 * * *" UTC = 8:00–22:00 India time).
-     It replaced the local scheduled task tadaboo-refresh-website-stock (paused). Keep this copy in step with the routine. -->
+     It replaced the local scheduled task tadaboo-refresh-website-stock (paused). Keep this copy in step with the routine.
+     Note: on the first day of an offer and on the day after it ends (e.g. 20 Dec and 1 Jan), the site needs a run just after 00:00 India time, so product page meta tags and JSON-LD match the feed's dated sale price (price-date.js already switches the visible price at midnight). -->
 ---
 Tools: ArtifactData and PushNotification may be deferred; load them first with ToolSearch query "select:ArtifactData,PushNotification". Do not use any MCP connector.
 

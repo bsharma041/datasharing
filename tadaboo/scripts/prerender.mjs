@@ -6,7 +6,7 @@
 //   node tadaboo/scripts/prerender.mjs            rewrite the PRERENDER regions of website/index.html
 //   node tadaboo/scripts/prerender.mjs --check    exit 1 if the committed HTML is stale (changes nothing)
 //   node tadaboo/scripts/prerender.mjs --print google-feed.xml   print one generated file (changes nothing)
-// For tests: TADABOO_STOCK=<path> reads that stock.json instead, TADABOO_TODAY=YYYY-MM-DD sets the India date.
+// For tests, with --print only: TADABOO_STOCK=<path> reads that stock.json instead, TADABOO_TODAY=YYYY-MM-DD sets the India date.
 //
 // Run it after sync_stock.py (stock.json), after editing catalog.js, and after changing the card
 // markup in index.html. Regions look like  <!-- PRERENDER:bags --> ... <!-- /PRERENDER:bags -->.
@@ -34,6 +34,9 @@ const read = (f) => fs.readFileSync(path.join(site, f), "utf8");
 const ctx = { window: {} };
 vm.runInNewContext(read("catalog.js"), ctx);
 const T = ctx.window.TADABOO;
+if ((process.env.TADABOO_STOCK || process.env.TADABOO_TODAY) && !process.argv.includes("--print")) {
+  console.error("TADABOO_STOCK / TADABOO_TODAY are for tests and work only with --print"); process.exit(2);
+}
 let STOCK = null;
 try {
   const s = JSON.parse(process.env.TADABOO_STOCK ? fs.readFileSync(process.env.TADABOO_STOCK, "utf8") : read("stock.json"));
@@ -192,7 +195,8 @@ function deal(x, saleV, isBag, offers = OFFERS) {
 // when it is the offer the page will apply on every day of its run, at one price; otherwise the feed keeps
 // today's price and the hourly run picks the offer up on the day it starts.
 const warnings = [];
-function feedDeal(e) {
+function feedDeal(e) { return e.fd || (e.fd = feedDealOf(e)); }
+function feedDealOf(e) {
   if (e.d.offer) return e.d;
   for (const o of SOON) {
     const days = []; for (let day = o.from; day <= o.to && days.length < 400; day = addDays(day, 1)) days.push(day);
@@ -268,8 +272,18 @@ function related(e) {
 }
 // Visit count on every generated page (website/visit.js), sent to the order inbox.
 const VISIT = T.orders && T.orders.url ? `<script src="/visit.js" data-hit="${esc(T.orders.url.replace(/\/order$/, "/hit"))}" defer></script>` : "";
+// An offer that is running or starts within 7 days (feedDeal) is in the feed with its dates, so the page must switch at
+// India midnight too, before the next hourly rebuild. Such a page carries both prices: the parts that show a price
+// come twice, data-offer="in" (during the offer) and "out" (before and after it, the same price the feed's `price`
+// gives), the one for today visible. /price-date.js shows the right one for the India date, by the page's whole-day
+// rule (from <= today <= to). The meta tags and JSON-LD keep today's price; a run just after midnight refreshes them.
+// Pages with no such offer are unchanged.
 function productPage(e) {
   const abs = SITE_URL + e.url, d = e.d, out = e.left !== null && e.left <= 0;
+  const fd = feedDeal(e), dOut = fd.offer ? e.dealOn([]) : null, isIn = !!(fd.offer && fd === d);
+  // sw(fn): fn(deal, attrs) once with today's deal, or both variants when the page switches.
+  const sw = (fn) => !fd.offer ? fn(d, "") : fn(fd, ` data-offer="in"${isIn ? "" : " hidden"}`) + fn(dOut, ` data-offer="out"${isIn ? " hidden" : ""}`);
+  const offerAttrs = fd.offer ? ` data-offer-from="${esc(fd.offer.from)}" data-offer-to="${esc(fd.offer.to)}"` : "";
   const ld = { "@context": "https://schema.org", "@type": "Product", name: e.name, image: [SITE_URL + e.image, ...e.extra.map((s) => SITE_URL + s)], description: e.desc, sku: (e.kind === "b" ? "bag-" : "") + e.id,
     ...(e.brand ? { brand: { "@type": "Brand", name: e.brand } } : {}),
     offers: { "@type": "Offer", url: abs, price: d.price, priceCurrency: "INR", itemCondition: "https://schema.org/NewCondition",
@@ -292,29 +306,29 @@ function productPage(e) {
 <meta property="og:type" content="product"><meta property="og:site_name" content="TadaBoo"><meta property="og:title" content="${esc(e.name)} · ${inr(d.price)}"><meta property="og:description" content="${esc((e.desc + " Delivered anywhere in India.").slice(0, 200))}"><meta property="og:image" content="${SITE_URL + e.image}"><meta property="og:url" content="${abs}">
 <meta property="product:price:amount" content="${d.price}"><meta property="product:price:currency" content="INR"><meta name="twitter:card" content="summary_large_image">
 <link rel="stylesheet" href="/fonts/fonts.css">
-<style>${PAGE_CSS}</style>
+<style>${PAGE_CSS}${fd.offer ? "[data-offer][hidden]{display:none!important}" : ""}</style>
 <script type="application/ld+json">${JSON.stringify(ld).replace(/</g, "\\u003c")}</script>
 <script type="application/ld+json">${JSON.stringify(crumbLd).replace(/</g, "\\u003c")}</script>
-${VISIT}
+${VISIT}${fd.offer ? `\n<script src="/price-date.js" defer></script>` : ""}
 </head>
 <body>
 <header><div class="wrap"><a class="wm" href="/"><span class="t">TADA</span><span class="s">✦</span>BOO</a><nav aria-label="Shop"><a href="/#bags">Gift bags</a><a href="/#shop">Shop</a><a href="/#order">How to order</a></nav></div></header>
-<main class="wrap">
+<main class="wrap"${offerAttrs}>
   <nav class="crumbs" aria-label="Breadcrumb"><a href="/">Shop</a>${trail.map(([n, u]) => ` › <a href="/${u}">${esc(n)}</a>`).join("")}</nav>
   <img class="photo" src="/${e.image}" alt="${esc(e.name)}" width="520" height="650">
   <div class="info">
     <h1>${esc(e.name)}</h1>
-    <p class="price">${inr(d.price)}${d.price < d.list ? `<span class="was">${inr(d.list)}</span>` : ""}</p>
-    ${d.why ? `<span class="why">${esc(d.why)}</span>` : ""}
+    ${sw((x, a) => `<p class="price"${a}>${inr(x.price)}${x.price < x.list ? `<span class="was">${inr(x.list)}</span>` : ""}</p>`)}
+    ${sw((x, a) => x.why ? `<span class="why"${a}>${esc(x.why)}</span>` : "")}
     ${stockLine(e) ? `<p class="stock${out ? " out" : ""}">${stockLine(e)}</p>` : ""}
     <p style="margin-top:10px">${esc(e.desc)}</p>
     ${items}
-    <p class="ship">${d.price >= D.freeAbove ? "Free delivery" : `Delivery ${inr(D.rates.india)}, free from ${inr(D.freeAbove)}`} · arrives in ${T.deliveryDays || "7–10 days"}</p>
+    ${sw((x, a) => `<p class="ship"${a}>${x.price >= D.freeAbove ? "Free delivery" : `Delivery ${inr(D.rates.india)}, free from ${inr(D.freeAbove)}`} · arrives in ${T.deliveryDays || "7–10 days"}</p>`)}
     <div class="buy">${out
       ? `<a class="cta" href="https://wa.me/${T.whatsapp}?text=${encodeURIComponent(`Hi TadaBoo! Please tell me when ${e.name} is back in stock.`)}" target="_blank" rel="noopener">Tell me when it's back</a><a class="cta line" href="/?open=${e.kind}:${e.id}">See it in the shop</a>`
-      : `<a class="cta" href="/?add=${e.kind}:${e.id}">Add to bag · ${inr(d.price)}</a><a class="cta line" href="https://wa.me/${T.whatsapp}?text=${encodeURIComponent(`Hi TadaBoo! A question about ${e.name}:`)}" target="_blank" rel="noopener">Ask on WhatsApp</a>`}</div>
+      : `<a class="cta" href="/?add=${e.kind}:${e.id}">${sw((x, a) => a ? `<span${a}>Add to bag · ${inr(x.price)}</span>` : `Add to bag · ${inr(x.price)}`)}</a><a class="cta line" href="https://wa.me/${T.whatsapp}?text=${encodeURIComponent(`Hi TadaBoo! A question about ${e.name}:`)}" target="_blank" rel="noopener">Ask on WhatsApp</a>`}</div>
     ${out || e.kind !== "b" ? "" : `<a class="cta line bulkcta" href="https://wa.me/${T.whatsapp}?text=${encodeURIComponent(`Hi TadaBoo! I'd like __ × ${e.name}, needed by __.`)}" target="_blank" rel="noopener">${WA_ICON}<span>${e.left !== null && e.left < 20 ? `${e.left} ready now · Special order on WhatsApp` : "Need 20 or more? Bulk order on WhatsApp"}</span></a>`}
-    <p style="margin:12px 0 0"><a class="share" href="https://wa.me/?text=${encodeURIComponent(`Look at this from TadaBoo: ${e.name}, ${inr(d.price)} ${abs}?s=share`)}" target="_blank" rel="noopener">Share on WhatsApp</a></p>
+    <p style="margin:12px 0 0">${sw((x, a) => `<a class="share"${a} href="https://wa.me/?text=${encodeURIComponent(`Look at this from TadaBoo: ${e.name}, ${inr(x.price)} ${abs}?s=share`)}" target="_blank" rel="noopener">Share on WhatsApp</a>`)}</p>
     <p class="small" style="margin-top:14px">Delivered anywhere in India in ${T.deliveryDays || "7–10 days"}. Delivery ${inr(D.rates.india)} (${inr(D.rates.remote)} to the North East), free when items total ${inr(D.freeAbove)} or more. Every order comes with a thank-you card and a bookmark.</p>
     <p class="small">Colours, characters or designs may vary from the photo with availability. The product type and value stay the same. <a href="/policies#returns">Replacements and refunds</a> · Pay by UPI, card, netbanking or wallet · <a href="/about">About TadaBoo</a></p>
   </div>
@@ -326,7 +340,8 @@ ${VISIT}
 `;
 }
 const g = (k, v) => `<g:${k}>${xml(v)}</g:${k}>`;
-const ist = (day, end) => `${day}T${end ? "23:59" : "00:00"}+05:30`;
+// Whole India days, as on the site (from <= today <= to): the offer ends at 00:00 IST on the day after `to`.
+const ist = (day) => `${day}T00:00+05:30`;
 // An offer price goes in sale_price with the offer's dates; Google shows `price` outside them. So `price` is what the
 // page shows outside the offer: the list price, or the Stockroom sale price when the item has one (the offer beat it).
 // A Stockroom sale on its own has no dates: sale_price without an effective date.
@@ -337,7 +352,7 @@ function feedItem(e) {
     g("availability", out ? "out_of_stock" : "in_stock"), g("price", base.toFixed(2) + " INR")];
   if (d.price < base) {
     parts.push(g("sale_price", d.price.toFixed(2) + " INR"));
-    if (d.offer) parts.push(g("sale_price_effective_date", `${ist(d.offer.from)}/${ist(d.offer.to, true)}`));
+    if (d.offer) parts.push(g("sale_price_effective_date", `${ist(d.offer.from)}/${ist(addDays(d.offer.to, 1))}`));
   }
   parts.push(g("condition", "new"), g("identifier_exists", "no"), g("product_type", e.type));
   if (e.brand) parts.push(g("brand", e.brand));

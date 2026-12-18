@@ -8,6 +8,8 @@
   Cache-Control: public, max-age=300, must-revalidate
 /visit.js
   Cache-Control: public, max-age=300, must-revalidate
+/price-date.js
+  Cache-Control: public, max-age=300, must-revalidate
 /index.html
   Cache-Control: public, max-age=0, must-revalidate
 /stock.json

@@ -15,7 +15,7 @@ const site = path.join(root, 'website');
 const script = path.join(root, 'scripts', 'prerender.mjs');
 const REAL = JSON.parse(fs.readFileSync(path.join(site, 'stock.json'), 'utf8'));
 const XMAS = { name: 'Christmas 10%', pct: 10, scope: 'all', from: '2026-12-20', to: '2026-12-31' };
-const XMAS_DATES = '2026-12-20T00:00+05:30/2026-12-31T23:59+05:30';
+const XMAS_DATES = '2026-12-20T00:00+05:30/2027-01-01T00:00+05:30';   // whole India days, as the site applies it
 
 function stockFile(extra) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'feed-'));
@@ -75,14 +75,31 @@ test('feed announces the Christmas offer on 18 Dec with its dates; every sale pr
   }
 });
 
-test('product pages keep the normal price before the offer starts', () => {
+test('product pages: today\'s price in meta and JSON-LD, both prices for the visible part, switched by price-date.js', () => {
   const f = stockFile({ offers: [XMAS] });
   const id = parse(feed(f, '2026-12-18')).find((x) => !x.id.startsWith('bag-')).id;
   const list = sitePrices(REAL, '2026-12-18')[id].list, offer = Math.round(list * 0.9);
   const page = run(f, '2026-12-19', `p/${id}.html`).out;
   assert.match(page, new RegExp(`"price":${list}\\b`));
   assert.doesNotMatch(page, new RegExp(`"price":${offer}\\b`));
-  assert.equal(page, run(stockFile({ offers: [] }), '2026-12-19', `p/${id}.html`).out, 'page identical to no offer');
+  assert.match(page, new RegExp(`<meta property="product:price:amount" content="${list}">`));
+  assert.match(page, /<main class="wrap" data-offer-from="2026-12-20" data-offer-to="2026-12-31">/);
+  assert.match(page, new RegExp(`<p class="price" data-offer="in" hidden>₹${offer}<span class="was">₹${list}</span></p><p class="price" data-offer="out">₹${list}</p>`));
+  assert.match(page, /<script src="\/price-date.js" defer><\/script>/);
+  // During the offer the page is built the other way round: offer price visible, list price hidden.
+  const during = run(f, '2026-12-25', `p/${id}.html`).out;
+  assert.match(during, new RegExp(`<p class="price" data-offer="in">₹${offer}<span class="was">₹${list}</span></p><p class="price" data-offer="out" hidden>₹${list}</p>`));
+  assert.match(during, new RegExp(`"price":${offer}\\b`));
+});
+
+test('with no offer coming up, every page and the feed are byte-identical to the committed files (built before this change)', () => {
+  const none = stockFile({ offers: [] }), offerLater = stockFile({ offers: [{ ...XMAS, from: '2027-02-20', to: '2027-02-28' }] });
+  for (const file of ['google-feed.xml', 'p/butterfly-pen.html', 'bag/make-create.html', 'xmas-gifts.json', 'sitemap-products.xml']) {
+    const committed = fs.readFileSync(path.join(site, file), 'utf8');
+    assert.equal(run(none, '2026-12-18', file).out, committed, file);
+    assert.equal(run(offerLater, '2026-12-18', file).out, committed, file + ' (offer 2 months away)');
+  }
+  assert.doesNotMatch(fs.readFileSync(path.join(site, 'p/butterfly-pen.html'), 'utf8'), /data-offer|price-date/);
 });
 
 test('feed is the same before and during the offer, and announces it from 7 days ahead only', () => {
