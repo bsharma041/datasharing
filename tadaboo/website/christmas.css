@@ -96,7 +96,7 @@ main { max-width: 1120px; margin: 0 auto; padding: 0 16px; }
 .pill .ico { width: 22px; height: 22px; flex: none; }
 .pill-gifts { background: var(--g-win); color: #23264A; border-color: var(--g-win-lip); }
 .pill-lives .heart { width: 20px; height: 20px; fill: #E5394B; }
-.pill-lives .heart.lost { fill: var(--g-line); }
+.pill-lives .heart.lost { fill: none; stroke: var(--g-muted); stroke-width: 2.2; }   /* outline: ≥3:1 in both themes */
 .pill-btn { margin-left: auto; cursor: pointer; width: 48px; justify-content: center; padding: 0; border-bottom-width: 4px; }
 .bump { animation: bump 160ms ease-out; }
 .hit { animation: hit 400ms ease-out; }
@@ -112,7 +112,7 @@ main { max-width: 1120px; margin: 0 auto; padding: 0 16px; }
 .overlay .card { background: var(--g-canvas); }
 .overlay .card .btn { width: 100%; margin-top: 10px; }
 #tada { background: transparent; }
-.tada-big { font-size: 96px; color: var(--g-win); -webkit-text-stroke: 3px #23264A; paint-order: stroke fill; animation: tada 600ms cubic-bezier(.34, 1.56, .64, 1); }
+.tada-big { font-size: clamp(56px, 22vw, 96px); color: var(--g-win); -webkit-text-stroke: 3px #23264A; paint-order: stroke fill; animation: tada 600ms cubic-bezier(.34, 1.56, .64, 1); }
 @keyframes tada { 0% { transform: scale(.4) rotate(-8deg); opacity: 0; } 60% { transform: scale(1.12) rotate(3deg); opacity: 1; } 100% { transform: scale(1); } }
 
 /* prize card */
@@ -140,7 +140,7 @@ main { max-width: 1120px; margin: 0 auto; padding: 0 16px; }
   width: 100%; height: 52px; padding: 0 16px; border: 2px solid var(--g-line); border-radius: 12px;
   background: #FFFFFF; color: #23264A; font: 600 20px/1 "Figtree", system-ui, sans-serif; letter-spacing: .04em;
 }
-.gate input::placeholder { color: #8A8DA6; letter-spacing: .04em; }
+.gate input::placeholder { color: #6B6E8A; letter-spacing: .04em; }
 .gate input:focus { outline: none; border-color: var(--g-action); box-shadow: 0 0 0 3px rgba(255, 107, 44, .35); }
 .gate input[aria-invalid="true"] { border-color: #D93A2B; }
 .gate-note { margin: 0; color: var(--g-muted); font-size: 15px; }
@@ -200,3 +200,10 @@ main { max-width: 1120px; margin: 0 auto; padding: 0 16px; }
 }
 .prize-forgo { margin: 10px 0 0; font-size: 15px; }
 .prize.claimed .amount { display: none; }
+
+/* Share the game (page link only) */
+.share-row { display: flex; justify-content: center; margin: 16px 0 0; }
+.linkish { display: inline-flex; align-items: center; justify-content: center; min-height: 44px; margin: 12px auto 0; padding: 0 12px;
+  background: none; border: 0; color: var(--g-action-text); font: 700 15px/1 "Fredoka", system-ui, sans-serif; letter-spacing: .053em;
+  text-transform: uppercase; text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
+.linkish:focus-visible { outline: 3px solid var(--g-ink); outline-offset: 2px; border-radius: 6px; }

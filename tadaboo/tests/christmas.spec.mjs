@@ -156,7 +156,9 @@ test('forceWin on level 1: prize card with the exact copy, ticket kept for the c
   await page.waitForSelector('#screen-win:not([hidden])');
   assert.equal(await page.locator('#prize-title').textContent(), 'You unlocked ₹50 off orders of ₹499+');
   assert.equal(await page.locator('#prize-copy').textContent(), 'Stop here and keep ₹50 off, or play on for more. TADA!');
-  assert.equal(await page.locator('#prize-one').textContent(), 'One prize per phone number.');
+  assert.equal(flat(await page.locator('#prize-one').textContent()), 'One prize per phone number. The minimum is on your item total after the 10% off. Offer terms');
+  assert.equal(await page.locator('#prize-one a').getAttribute('href'), '/policies#santa-terms');
+  assert.ok(await page.locator('#prize-amount').isVisible());
   assert.ok(await page.locator('#claim').isVisible());
   assert.equal(await page.locator('#claim').textContent(), 'Claim my prize');
   assert.ok(await page.locator('#next-level').isVisible());
@@ -203,7 +205,14 @@ test('a sold-out level still plays and says the prizes are all claimed', { skip 
   await page.waitForFunction(() => window.__sleigh.game());
   await page.evaluate(() => window.__sleigh.forceWin());
   await page.waitForSelector('#screen-win:not([hidden])');
-  assert.equal(await page.locator('#prize-note').textContent(), 'Prizes for this level are all claimed.');
+  // Cleared, but no prize to claim: no amount badge, no "you unlocked", honest copy, no "tomorrow" (season totals).
+  assert.ok(await page.locator('#prize-amount').isHidden(), 'no prize badge');
+  assert.equal(await page.locator('#prize-title').textContent(), 'Level 1 cleared! TADA!');
+  assert.equal(await page.locator('#prize-copy').textContent(), 'Great flying! All ₹50 prizes have been claimed. Your 10% Christmas discount still applies. Level 2 still has prizes.');
+  const card = flat(await page.locator('#prize').textContent());
+  assert.doesNotMatch(card, /unlocked|tomorrow|keep ₹50|play on for more/i);
+  assert.ok(await page.locator('#prize-note').isHidden());
+  assert.ok(await page.locator('#prize-one').isHidden());
   assert.ok(await page.locator('#claim').isHidden());
   assert.ok(await page.locator('#next-level').isVisible());
   await context.close();
@@ -389,8 +398,10 @@ test('claim 409 sold-out: friendly message, no code, Play next level still offer
   await page.locator('#claim').click();
   await page.locator('#gate-phone').fill('9876543210');
   await page.locator('#gate-go').click();
-  await page.waitForFunction(() => /all claimed/.test(document.getElementById('claim-slot').textContent));
-  assert.match(await page.locator('#claim-slot').textContent(), /Prizes for this level are all claimed/);
+  await page.waitForFunction(() => /claimed/.test(document.getElementById('claim-slot').textContent));
+  assert.equal(await page.locator('#claim-slot').textContent(), 'Sorry! All ₹50 prizes for this level have just been claimed. Your 10% Christmas discount still applies. You can still play the next level.');
+  assert.ok(await page.locator('#prize-amount').isHidden(), 'no prize badge once sold out');
+  assert.doesNotMatch(await page.locator('#prize-title').textContent(), /unlocked/);
   assert.equal(await page.locator('#santa-code').count(), 0);
   assert.equal(await page.evaluate(() => localStorage.getItem('tb-santa')), null);
   assert.ok(await page.locator('#next-level').isVisible());
@@ -605,13 +616,16 @@ test('the count never goes below 0 and a win needs the net count', { skip }, asy
   const r = await page.evaluate(() => {
     window.__sleigh.game().destroy();
     const cfg = Object.assign({}, window.SleighGame.LEVEL_CFG[1], { spawnMs: 1e7, lives: Infinity, obstacleMs: 600 });
-    const hits = []; const g = window.SleighGame.create(document.getElementById('game'), cfg, { seed: 2, manual: true, onCrash: (l, c) => hits.push(c) });
+    const hits = [], kinds = new Set(); let g = null;
+    g = window.SleighGame.create(document.getElementById('game'), cfg, { seed: 2, manual: true, onCrash: (l, c, lost) => {
+      hits.push(c); for (const f of g.state().fx) kinds.add(f.kind); if (lost) kinds.add('lost'); } });
     g.start(); g.setTarget(94);
     for (let i = 0; i < 60 * 40; i++) g.step(1 / 60);
-    return { hits, caught: g.state().caught };
+    return { hits, caught: g.state().caught, kinds: [...kinds] };
   });
   assert.ok(r.hits.length >= 2, 'several touches with no gifts');
   assert.ok(r.hits.every((c) => c === 0) && r.caught === 0);
+  assert.deepEqual(r.kinds.sort(), ['bump'], 'at 0 gifts a touch shows "Bump!", never "−1", and loses nothing');
   await context.close();
 });
 
@@ -635,7 +649,7 @@ for (const reduced of [false, true]) {
     await page.evaluate(() => window.__sleigh.game().setTarget(94));
     await page.waitForSelector('#hud-lives .heart.lost', { timeout: 20000 });
     assert.equal(await page.locator('.pill-gifts.hit').count(), reduced ? 0 : 1);
-    assert.match(await page.locator('#live').textContent(), /minus one gift/i);
+    assert.match(await page.locator('#live').textContent(), /^Bump!/);
     await context.close();
   });
 }
@@ -646,5 +660,114 @@ test('rules copy tells players a bump costs a gift (all levels) and a life (Leve
   assert.match(flat(await page.locator('.how').textContent()), /costs you 1 gift \(and 1 life in Levels 2 and 3\)/);
   const levels = flat(await page.locator('#levels').textContent());
   assert.match(levels, /bump costs a gift\./); assert.match(levels, /costs a gift and a life/);
+  await context.close();
+});
+
+// ---- fix wave 2: honest prize card, terms, share, small design fixes ----
+for (const [name, opts, re] of [
+  ['run did not count (422)', { clear: (r) => r.fulfill({ status: 422, json: { success: false, error: 'not-cleared' } }) }, /didn't count, so there's no prize this time/],
+  ['server down (500)', { clear: (r) => r.fulfill({ status: 500, json: {} }) }, /Tap Try again/],
+]) {
+  test(`cleared but ${name}: no prize badge, no "you unlocked"`, { skip }, async () => {
+    const { page, context } = await open(opts);
+    await page.locator('[data-play="1"]').click();
+    await page.waitForFunction(() => window.__sleigh.game() && window.__sleigh.game().isRunning());
+    await page.evaluate(() => window.__sleigh.forceWin());
+    await page.waitForSelector('#screen-win:not([hidden])');
+    assert.ok(await page.locator('#prize-amount').isHidden());
+    assert.equal(await page.locator('#prize-title').textContent(), 'Level 1 cleared!');
+    assert.ok(await page.locator('#prize-copy').isHidden());
+    assert.match(await page.locator('#prize-note').textContent(), re);
+    assert.doesNotMatch(flat(await page.locator('#prize').textContent()), /unlocked|keep ₹50/);
+    await context.close();
+  });
+}
+
+test('claim 429 too-many: plain message, no code, prize badge gone', { skip }, async () => {
+  const { page, context } = await winL1({ claim: (r) => r.fulfill({ status: 429, json: { success: false, error: 'too-many' } }) });
+  await page.locator('#claim').click();
+  await page.locator('#gate-phone').fill('9876543210');
+  await page.locator('#gate-go').click();
+  await page.waitForSelector('#claim-msg');
+  assert.match(await page.locator('#claim-msg').textContent(), /Lots of prizes have been saved from this internet connection today/);
+  assert.equal(await page.locator('#santa-code').count(), 0);
+  assert.ok(await page.locator('#prize-amount').isHidden());
+  await context.close();
+});
+
+test('won card: minimum after the 10%, 11:59 pm deadline, terms link; gate privacy link; start screen terms', { skip }, async () => {
+  const { page, context } = await winL1();
+  assert.match(flat(await page.locator('.how').textContent()), /minimums are on your item total after the 10% Christmas discount.*Lost your code\? Clear any level again and enter the same mobile number/);
+  assert.equal(await page.locator('.how a').getAttribute('href'), '/policies#santa-terms');
+  await page.locator('#claim').click();
+  assert.equal(await page.locator('#gate-note a').getAttribute('href'), '/policies#christmas-game');
+  await page.locator('#gate-phone').fill('9876543210');
+  await page.locator('#gate-go').click();
+  await page.waitForSelector('#santa-code');
+  assert.equal(flat(await page.locator('.won-terms').textContent()), '₹50 off orders of ₹499+ (item total after the 10% off). Use it at checkout with the same mobile number by 11:59 pm on 31 December. Offer terms');
+  assert.equal(await page.locator('.won-terms a').getAttribute('href'), '/policies#santa-terms');
+  await context.close();
+});
+
+test('policies page has the Santa offer terms block with its anchor', { skip }, async () => {
+  const html = fs.readFileSync(path.join(site, 'policies.html'), 'utf8');
+  const m = /<section id="santa-terms">([\s\S]*?)<\/section>/.exec(html);
+  assert.ok(m, 'section #santa-terms');
+  const t = flat(m[1].replace(/<[^>]+>/g, ' '));
+  for (const re of [/one Santa code per mobile number/i, /single use/i, /one code per order/i, /delivery address/i, /after the Christmas 10%/i,
+    /11:59 pm.*31 December 2026/i, /while prizes last/i, /Chocolate Bar Squishy/, /Dumpling/, /7 Pcs Aesthetic/]) assert.match(t, re);
+  assert.match(html, /href="#santa-terms"/, 'in the page contents');
+  assert.match(html, /Last updated: 18 December 2026/);
+});
+
+test('Share the game: shares the page link only (navigator.share), else copies it', { skip }, async () => {
+  const { page, context } = await open();
+  await context.grantPermissions(['clipboard-read', 'clipboard-write'], { origin: base.replace(/\/$/, '') });
+  await page.waitForSelector('[data-share]');
+  await page.evaluate(() => { window.__shared = []; navigator.share = (d) => { window.__shared.push(d); return Promise.resolve(); }; });
+  await page.locator('.share-row [data-share]').click();
+  assert.deepEqual(await page.evaluate(() => window.__shared), [{ title: "Santa's Sleigh Run · TadaBoo", url: 'https://www.tadaboo.com/christmas' }]);
+  await page.evaluate(() => { navigator.share = undefined; });
+  await page.locator('.share-row [data-share]').click();
+  await page.waitForFunction(() => document.querySelector('.share-row [data-share]').textContent === 'Link copied!');
+  assert.equal(await page.evaluate(() => navigator.clipboard.readText()), 'https://www.tadaboo.com/christmas');
+  const h = await page.locator('.share-row [data-share]').evaluate((el) => el.getBoundingClientRect().height);
+  assert.ok(h >= 44, `tap height ${h}`);
+  // Also on the lose card.
+  await page.locator('[data-play="1"]').click();
+  await page.waitForFunction(() => window.__sleigh.game() && window.__sleigh.game().isRunning());
+  const st = await page.evaluate(() => { const g = window.__sleigh.game(); g.setTarget(6); for (let i = 0; i < 2000 && !g.state().over; i++) g.step(0.05); return g.state(); });
+  assert.ok(st.over && !st.won, JSON.stringify({ over: st.over, won: st.won, caught: st.caught }));
+  await page.waitForSelector('#screen-lose:not([hidden]) [data-share]');
+  await context.close();
+});
+
+test('Christmas link preview: og:image and twitter:image point at a 1200x630 JPG that exists', { skip }, async () => {
+  const html = fs.readFileSync(path.join(site, 'christmas.html'), 'utf8');
+  assert.match(html, /<meta property="og:image" content="https:\/\/www\.tadaboo\.com\/img\/og-christmas\.jpg">/);
+  assert.match(html, /<meta name="twitter:image" content="https:\/\/www\.tadaboo\.com\/img\/og-christmas\.jpg">/);
+  assert.match(html, /<meta name="twitter:card" content="summary_large_image">/);
+  const buf = fs.readFileSync(path.join(site, 'img', 'og-christmas.jpg'));
+  assert.equal(buf.readUInt16BE(0), 0xFFD8, 'JPEG');
+  let i = 2, size = null;                                     // find the SOF0/SOF2 frame header
+  while (i < buf.length) { const mk = buf.readUInt16BE(i), len = buf.readUInt16BE(i + 2); if (mk === 0xFFC0 || mk === 0xFFC2) { size = [buf.readUInt16BE(i + 7), buf.readUInt16BE(i + 5)]; break; } i += 2 + len; }
+  assert.deepEqual(size, [1200, 630]);
+  assert.ok(buf.length < 300 * 1024, `${buf.length} bytes`);
+});
+
+test('design fixes: TADA! fits a 320 px stage; lost hearts are outlined in the muted colour', { skip }, async () => {
+  const { page, context } = await open({ size: { width: 320, height: 640 } });
+  await page.evaluate(() => localStorage.setItem('tb_santa_progress', '1'));
+  await page.reload();
+  await page.locator('[data-play="2"]').click();
+  await page.waitForFunction(() => window.__sleigh.game() && window.__sleigh.game().isRunning());
+  await page.evaluate(() => { document.getElementById('tada').hidden = false; });
+  const fit = await page.evaluate(() => ({ t: document.querySelector('.tada-big').getBoundingClientRect().width, s: document.getElementById('stage').getBoundingClientRect().width }));
+  assert.ok(fit.t <= fit.s - 16, JSON.stringify(fit));
+  await page.evaluate(() => { document.getElementById('tada').hidden = true; window.__sleigh.game().setTarget(94); });
+  await page.waitForSelector('#hud-lives .heart.lost', { timeout: 20000 });
+  const st = await page.locator('#hud-lives .heart.lost').first().evaluate((el) => { const c = getComputedStyle(el); return { fill: c.fill, stroke: c.stroke }; });
+  assert.equal(st.fill, 'none');
+  assert.equal(st.stroke, 'rgb(107, 110, 138)');
   await context.close();
 });

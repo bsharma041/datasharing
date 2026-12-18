@@ -11,7 +11,16 @@
 <link rel="apple-touch-icon" href="img/apple-touch-icon.png">
 <meta property="og:title" content="Santa's Sleigh Run · TadaBoo">
 <meta property="og:description" content="Catch the gifts, clear a level, win money off your TadaBoo order.">
-<meta property="og:image" content="https://www.tadaboo.com/img/og-share.jpg">
+<meta property="og:type" content="website">
+<meta property="og:url" content="https://www.tadaboo.com/christmas">
+<meta property="og:image" content="https://www.tadaboo.com/img/og-christmas.jpg">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="Santa's Sleigh Run: a free Christmas game from TadaBoo">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="Santa's Sleigh Run · TadaBoo">
+<meta name="twitter:description" content="Catch the gifts, clear a level, win money off your TadaBoo order.">
+<meta name="twitter:image" content="https://www.tadaboo.com/img/og-christmas.jpg">
 <link rel="stylesheet" href="fonts/fonts.css">
 <link rel="stylesheet" href="christmas.css">
 <script src="santa-rules.js" defer></script>
@@ -38,7 +47,9 @@
       <h2 class="label">How to play</h2>
       <p>Drag your finger up and down, move the mouse, or use the ↑ ↓ keys. Catch the gifts and dodge chimneys and storm clouds. Touching one costs you 1 gift (and 1 life in Levels 2 and 3).</p>
       <p class="muted">No phone number needed to play. Play as many times as you like.</p>
+      <p class="muted">Prize minimums are on your item total after the 10% Christmas discount. Lost your code? Clear any level again and enter the same mobile number. <a href="/policies#santa-terms">Offer terms</a></p>
     </div>
+    <div class="share-row"><button class="btn btn-2 share-btn" type="button" data-share>Share the game</button></div>
   </section>
 
   <!-- Play -->
@@ -71,7 +82,7 @@
       <p class="amount" id="prize-amount">₹50 off</p>
       <h2 class="display" id="prize-title" tabindex="-1">You unlocked ₹50 off orders of ₹499+</h2>
       <p class="prize-copy" id="prize-copy">Stop here and keep ₹50 off, or play on for more. TADA!</p>
-      <p class="prize-one" id="prize-one">One prize per phone number.</p>
+      <p class="prize-one" id="prize-one">One prize per phone number. The minimum is on your item total after the 10% off. <a href="/policies#santa-terms">Offer terms</a></p>
       <p class="prize-note" id="prize-note" hidden></p>
       <div class="actions">
         <button class="btn btn-go" id="claim" data-act="claim" type="button">Claim my prize</button>
@@ -94,6 +105,7 @@
         <button class="btn btn-go" id="again-btn" type="button">Try again</button>
         <button class="btn btn-2" id="lose-levels" type="button">All levels</button>
       </div>
+      <button class="linkish share-btn" type="button" data-share>Share the game</button>
     </div>
   </section>
 
