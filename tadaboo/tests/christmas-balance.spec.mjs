@@ -1,6 +1,6 @@
 // Balance check for Santa's Sleigh Run: a scripted child-like bot (chases the nearest gift; sees and dodges each obstacle only ~65% of the time, seeded) plays each
 // level on 20 seeds with the game's own engine, stepped at 60 fps without waiting for real time.
-// Bounds (retuned harder after owner play-test): L1 ≥ 85%, L2 40–80%, L3 15–45%.
+// Bounds (retuned harder after owner play-test): L1 ≥ 85%, L2 65–95%, L3 35–85% (eased after phone play-test: fewer obstacles in L2-3).
 // Run: PLAYWRIGHT_MODULE=<path to playwright-core> node --test tests/christmas-balance.spec.mjs
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -73,12 +73,12 @@ for (const vp of [{ width: 1280, height: 800 }, { width: 375, height: 812 }]) {
     const r = await runs(1, vp); line(1, vp, r);
     assert.ok(rate(r) >= 0.85, `cleared ${rate(r) * 100}%`);
   });
-  test(`level 2 at ${vp.width}x${vp.height}: 40–80% of 20 seeded runs`, { skip }, async () => {
+  test(`level 2 at ${vp.width}x${vp.height}: 65–95% of 20 seeded runs`, { skip }, async () => {
     const r = await runs(2, vp); line(2, vp, r);
-    assert.ok(rate(r) >= 0.4 && rate(r) <= 0.8, `cleared ${rate(r) * 100}%`);
+    assert.ok(rate(r) >= 0.65 && rate(r) <= 0.95, `cleared ${rate(r) * 100}%`);
   });
-  test(`level 3 at ${vp.width}x${vp.height}: bot clears it in 15–45% of 20 seeded runs`, { skip }, async () => {
+  test(`level 3 at ${vp.width}x${vp.height}: bot clears it in 35–85% of 20 seeded runs`, { skip }, async () => {
     const r = await runs(3, vp); line(3, vp, r);
-    assert.ok(rate(r) >= 0.15 && rate(r) <= 0.45, `cleared ${rate(r) * 100}%`);
+    assert.ok(rate(r) >= 0.35 && rate(r) <= 0.85, `cleared ${rate(r) * 100}%`);
   });
 }

@@ -40,9 +40,9 @@
   var LEVEL_CFG = Object.freeze({
     1: Object.freeze({ level: 1, name: 'Warm-up', speed: 0.22, spawnMs: 950, jump: 36, obstacles: true, obstacleMs: 2400,
       wind: false, snow: false, lives: Infinity, target: 12, seconds: 40, minMs: 11500, sway: 0 }),
-    2: Object.freeze({ level: 2, name: 'Chimney Dash', speed: 0.32, spawnMs: 1000, jump: 55, obstacles: true, obstacleMs: 600,
+    2: Object.freeze({ level: 2, name: 'Chimney Dash', speed: 0.32, spawnMs: 1000, jump: 55, obstacles: true, obstacleMs: 1000,
       wind: false, snow: false, lives: 3, target: 18, seconds: 45, minMs: 15000, sway: 4 }),
-    3: Object.freeze({ level: 3, name: 'Snowstorm', speed: 0.38, spawnMs: 1050, jump: 90, obstacles: true, obstacleMs: 740,
+    3: Object.freeze({ level: 3, name: 'Snowstorm', speed: 0.38, spawnMs: 1050, jump: 90, obstacles: true, obstacleMs: 950,
       wind: true, snow: true, lives: 3, target: 25, seconds: 50, minMs: 20000, sway: 7 }),
   });
 
