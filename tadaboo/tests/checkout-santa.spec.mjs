@@ -218,6 +218,10 @@ test('home: one top bar with the 10% offer and the game link, only inside the wi
   assert.equal(await page.locator('#offerbar a.ob-game').getAttribute('href'), '/christmas');
   assert.equal(await page.locator('.offerbar, .xmasbar').count(), 1, 'one bar, not two');
   assert.equal(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth), 0);
+  for (const sel of ['#offerbar a.ob-game', '#offerbar a.ob-cta']) {
+    const h = await page.locator(sel).evaluate((el) => el.getBoundingClientRect().height);
+    assert.ok(h >= 44, `${sel} tap height ${h}`);
+  }
   assert.deepEqual(errors, []);
   await context.close();
   for (const now of [BEFORE, AFTER]) {
