@@ -457,6 +457,13 @@
     var c = LEVEL_CFG[n];
     return 'Catch ' + c.target + ' gifts in ' + c.seconds + ' seconds' + (n === 1 ? '. Mind the chimneys: a bump costs a gift.' : n === 2 ? '. Dodge chimneys and clouds. A bump costs a gift and a life.' : '. Wind and snow! A bump costs a gift and a life.');
   }
+  // Prizes are released per IST day (Worker /game/status: left = today, season = whole sale, lastDay). An older
+  // status without `season` is read as season totals.
+  function pacedToday(n) { return !!(status && status.season && !status.lastDay && status.season[n] > 0); }
+  function moreTomorrow(n) { return pacedToday(n) && status.left && status.left[n] <= 0; }
+  function todayGoneCopy(n) {
+    return "Today's " + rupee(LV[n].amount) + ' prizes are all claimed. New prizes come every day, so come back tomorrow! Your 10% Christmas discount still applies.';
+  }
   function renderLevels() {
     var ol = $('levels'), done = progress();
     ol.textContent = '';
@@ -473,10 +480,10 @@
         '<p class="left" data-left="' + n + '"></p>' +
         '<button class="btn ' + (locked ? 'btn-2' : 'btn-go') + '" type="button" data-play="' + n + '"' + (locked ? ' disabled' : '') + '>' +
         (locked ? 'Clear level ' + (n - 1) + ' first' : n <= done ? 'Play again' : 'Play') + '</button>';
-      var lp = li.querySelector('.left');
+      var lp = li.querySelector('.left'), paced = pacedToday(n);
       if (left == null) lp.hidden = true;
-      else if (left <= 0) { lp.textContent = 'Prizes for this level are all claimed'; lp.classList.add('out'); }
-      else lp.textContent = left + (left === 1 ? ' prize left' : ' prizes left');
+      else if (left <= 0) { lp.textContent = moreTomorrow(n) ? "Today's prizes are all claimed. More tomorrow!" : 'Prizes for this level are all claimed'; lp.classList.add('out'); }
+      else lp.textContent = left + (left === 1 ? ' prize left' : ' prizes left') + (paced ? ' today' : '');
       ol.appendChild(li);
     });
   }
@@ -616,6 +623,7 @@
     // Sold out: the budgets are for the whole sale, so no "try again tomorrow".
     $('prize-copy').textContent = ok ? (n < 3 ? 'Stop here and keep ' + rupee(l.amount) + ' off, or play on for more. TADA!'
       : 'You flew through the snowstorm! The biggest prize is yours. TADA!')
+      : how === 'ok' && moreTomorrow(n) ? todayGoneCopy(n) + (nextLeft ? ' Level ' + (n + 1) + ' still has prizes today.' : '')
       : how === 'ok' ? 'All ' + rupee(l.amount) + ' prizes have been claimed. Your 10% Christmas discount still applies.' +
         (nextLeft ? ' Level ' + (n + 1) + ' still has prizes.' : '')
       : '';
@@ -770,6 +778,7 @@
           if (status && status.left) status.left[level] = 0;
           $('prize-amount').hidden = true;
           $('prize-title').textContent = 'Great flying! TADA!';
+          if (b.today) return claimDone(level, 'Sorry! ' + todayGoneCopy(level) + (level < 3 ? ' You can still play the next level.' : ''), false);
           return claimDone(level, 'Sorry! All ' + rupee(LV[level].amount) + ' prizes for this level have just been claimed. Your 10% Christmas discount still applies.' +
             (level < 3 ? ' You can still play the next level.' : ''), false);
         }

@@ -716,7 +716,7 @@ test('policies page has the Santa offer terms block with its anchor', { skip }, 
   assert.ok(m, 'section #santa-terms');
   const t = flat(m[1].replace(/<[^>]+>/g, ' '));
   for (const re of [/one Santa code per mobile number/i, /single use/i, /one code per order/i, /delivery address/i, /after the Christmas 10%/i,
-    /11:59 pm.*31 December 2026/i, /while prizes last/i, /Chocolate Bar Squishy/, /Dumpling/, /7 Pcs Aesthetic/]) assert.match(t, re);
+    /11:59 pm.*31 December 2026/i, /while prizes last/i, /released each day/i, /carry over/i, /Chocolate Bar Squishy/, /Dumpling/, /7 Pcs Aesthetic/]) assert.match(t, re);
   assert.match(html, /href="#santa-terms"/, 'in the page contents');
   assert.match(html, /Last updated: 18 December 2026/);
 });
@@ -770,5 +770,48 @@ test('design fixes: TADA! fits a 320 px stage; lost hearts are outlined in the m
   const st = await page.locator('#hud-lives .heart.lost').first().evaluate((el) => { const c = getComputedStyle(el); return { fill: c.fill, stroke: c.stroke }; });
   assert.equal(st.fill, 'none');
   assert.equal(st.stroke, 'rgb(107, 110, 138)');
+  await context.close();
+});
+
+// ---- prize pacing: prizes released per IST day ----
+test('paced: start screen says "left today"; a level out for today says more come tomorrow', { skip }, async () => {
+  const { page, context } = await open({ status: { open: true, left: { 1: 12, 2: 0, 3: 0 }, season: { 1: 140, 2: 60, 3: 0 }, lastDay: false } });
+  await page.waitForSelector('[data-left="1"]:not([hidden])');
+  assert.equal(await page.locator('[data-left="1"]').textContent(), '12 prizes left today');
+  assert.equal(await page.locator('[data-left="2"]').textContent(), "Today's prizes are all claimed. More tomorrow!");
+  assert.equal(await page.locator('[data-left="3"]').textContent(), 'Prizes for this level are all claimed', 'season gone: no "tomorrow"');
+  await context.close();
+});
+
+test('paced: cleared when today\'s prizes are gone → come back tomorrow (not on the last day)', { skip }, async () => {
+  const { page, context } = await open({ status: { open: true, left: { 1: 0, 2: 5, 3: 2 }, season: { 1: 100, 2: 60, 3: 30 }, lastDay: false } });
+  await page.waitForSelector('[data-left="1"]:not([hidden])');
+  await page.locator('[data-play="1"]').click();
+  await page.waitForFunction(() => window.__sleigh.game());
+  await page.evaluate(() => window.__sleigh.forceWin());
+  await page.waitForSelector('#screen-win:not([hidden])');
+  assert.ok(await page.locator('#prize-amount').isHidden());
+  assert.ok(await page.locator('#claim').isHidden());
+  assert.equal(await page.locator('#prize-copy').textContent(), "Today's ₹50 prizes are all claimed. New prizes come every day, so come back tomorrow! Your 10% Christmas discount still applies. Level 2 still has prizes today.");
+  await context.close();
+  const last = await open({ now: '2026-12-31T12:00:00%2B05:30', status: { open: true, left: { 1: 0, 2: 5, 3: 2 }, season: { 1: 0, 2: 5, 3: 2 }, lastDay: true } });
+  await last.page.waitForSelector('[data-left="1"]:not([hidden])');
+  assert.equal(await last.page.locator('[data-left="2"]').textContent(), '5 prizes left', 'last day: no "today"');
+  await last.page.locator('[data-play="1"]').click();
+  await last.page.waitForFunction(() => window.__sleigh.game());
+  await last.page.evaluate(() => window.__sleigh.forceWin());
+  await last.page.waitForSelector('#screen-win:not([hidden])');
+  const copy = await last.page.locator('#prize-copy').textContent();
+  assert.match(copy, /^All ₹50 prizes have been claimed/); assert.doesNotMatch(copy, /tomorrow/);
+  await last.context.close();
+});
+
+test('paced: claim 409 sold-out with today: true → come back tomorrow', { skip }, async () => {
+  const { page, context } = await winL1({ claim: (r) => r.fulfill({ status: 409, json: { success: false, error: 'sold-out', today: true } }) });
+  await page.locator('#claim').click();
+  await page.locator('#gate-phone').fill('9876543210');
+  await page.locator('#gate-go').click();
+  await page.waitForSelector('#claim-msg');
+  assert.equal(await page.locator('#claim-msg').textContent(), "Sorry! Today's ₹50 prizes are all claimed. New prizes come every day, so come back tomorrow! Your 10% Christmas discount still applies. You can still play the next level.");
   await context.close();
 });
