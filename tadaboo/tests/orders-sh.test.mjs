@@ -28,7 +28,7 @@ test('coupon use normalises the code and posts the order id', async () => {
   const r = await run(['coupon', 'use', ' santa-7kq2 ', 'TB-261220-AB12', '98765 43210', '100']);
   assert.equal(r.code, 0);
   assert.match(r.o, /HTTP 200/);
-  assert.deepEqual(r.reqs, [{ method: 'POST', path: '/game/coupons/SANTA-7KQ2/use', body: '{"orderId":"TB-261220-AB12","phone":"98765 43210","amount":100}', auth: `Bearer ${TOKEN}` }]);
+  assert.deepEqual(r.reqs, [{ method: 'POST', path: '/game/coupons/SANTA-7KQ2/use', body: '{"orderId":"TB-261220-AB12","phone":"9876543210","amount":100}', auth: `Bearer ${TOKEN}` }]);
 });
 
 test('coupon use normalises dashed, spaced and +91 phones to digits', async () => {

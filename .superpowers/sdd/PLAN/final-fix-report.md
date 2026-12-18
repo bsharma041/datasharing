@@ -8,4 +8,4 @@
 - orders.sh `coupon use`: phone arg reduced to digits (tr -cd 0-9) before validating 10–13 digits; the digits are sent (Worker normPhone drops 91/0). Error text tells to quote.
 - scheduled_task.md step 3b: pass phone in double quotes as stored; any non-zero exit of `coupon use` (incl. exit 2) is a STOP item with code, order id, message.
 - Tests: orders-sh.test.mjs covers 98765-43210, +91-98765-43210, +91 98765 43210, (+91) …, 0-prefixed, and a too-short phone → exit 2.
-- Suite: 119 tests, 118 pass, 0 fail, 1 skipped; csp_hash --check OK.
+- Suite: 119 tests, 118 pass, 0 fail, 1 skipped (after follow-up commit); csp_hash --check OK.
