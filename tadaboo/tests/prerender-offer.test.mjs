@@ -92,14 +92,15 @@ test('product pages: today\'s price in meta and JSON-LD, both prices for the vis
   assert.match(during, new RegExp(`"price":${offer}\\b`));
 });
 
-test('with no offer coming up, every page and the feed are byte-identical to the committed files (built before this change)', () => {
+test('with no offer coming up, an offer two months away changes nothing (no sale price, no dated markup)', () => {
+  // The committed files now carry the live Christmas offer (stock.json from the Stockroom), so the
+  // byte-identical check against them held only before the offer was added; it passed at 43f6fa6.
   const none = stockFile({ offers: [] }), offerLater = stockFile({ offers: [{ ...XMAS, from: '2027-02-20', to: '2027-02-28' }] });
   for (const file of ['google-feed.xml', 'p/butterfly-pen.html', 'bag/make-create.html', 'xmas-gifts.json', 'sitemap-products.xml']) {
-    const committed = fs.readFileSync(path.join(site, file), 'utf8');
-    assert.equal(run(none, '2026-12-18', file).out, committed, file);
-    assert.equal(run(offerLater, '2026-12-18', file).out, committed, file + ' (offer 2 months away)');
+    assert.equal(run(offerLater, '2026-12-18', file).out, run(none, '2026-12-18', file).out, file + ' (offer 2 months away)');
   }
-  assert.doesNotMatch(fs.readFileSync(path.join(site, 'p/butterfly-pen.html'), 'utf8'), /data-offer|price-date/);
+  assert.doesNotMatch(run(none, '2026-12-18', 'google-feed.xml').out, /sale_price/);
+  assert.doesNotMatch(run(none, '2026-12-18', 'p/butterfly-pen.html').out, /data-offer|price-date/);
 });
 
 test('feed is the same before and during the offer, and announces it from 7 days ahead only', () => {
