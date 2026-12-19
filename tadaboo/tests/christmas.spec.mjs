@@ -815,3 +815,37 @@ test('paced: claim 409 sold-out with today: true → come back tomorrow', { skip
   assert.equal(await page.locator('#claim-msg').textContent(), "Sorry! Today's ₹50 prizes are all claimed. New prizes come every day, so come back tomorrow! Your 10% Christmas discount still applies. You can still play the next level.");
   await context.close();
 });
+
+// ---- re-review N1: a cached "0 left" from an earlier IST day never hides the claim ----
+for (const refresh of ['fresh', 'fails']) {
+  test(`0 left on 22 Dec, clock moves to 23 Dec, L3 cleared → claim form shown (status re-read ${refresh})`, { skip }, async () => {
+    let n = 0;
+    const { page, calls, context } = await open({ now: '2026-12-22T23:59:00%2B05:30' });
+    await page.unroute(WORKER + '/**');
+    await page.route(WORKER + '/**', async (r) => {
+      const u = new URL(r.request().url()).pathname, body = r.request().postData();
+      calls.push({ path: u, body: body ? JSON.parse(body) : null });
+      if (u === '/game/status') {
+        if (++n === 1) return r.fulfill({ json: { open: true, left: { 1: 5, 2: 3, 3: 0 }, season: { 1: 100, 2: 50, 3: 20 }, lastDay: false } });
+        return refresh === 'fresh' ? r.fulfill({ json: { open: true, left: { 1: 9, 2: 6, 3: 3 }, season: { 1: 100, 2: 50, 3: 20 }, lastDay: false } }) : r.abort();
+      }
+      if (u === '/game/start') return r.fulfill({ json: { token: 'tok-1' } });
+      if (u === '/game/clear') return r.fulfill({ json: { ticket: 'ticket-1' } });
+      return r.fulfill({ status: 204 });
+    });
+    await page.evaluate(() => localStorage.setItem('tb_santa_progress', '2'));
+    await page.reload();
+    await page.waitForSelector('[data-left="3"]:not([hidden])');
+    assert.match(await page.locator('[data-left="3"]').textContent(), /Today's prizes are all claimed/);
+    await page.evaluate(() => window.__sleigh.setNow('2026-12-23T00:01:00+05:30'));
+    await page.locator('[data-play="3"]').click();
+    await page.waitForFunction(() => window.__sleigh.game() && window.__sleigh.game().isRunning());
+    assert.ok(calls.filter((c) => c.path === '/game/status').length >= 2, 'status re-read when a run starts');
+    await page.evaluate(() => window.__sleigh.forceWin());
+    await page.waitForSelector('#screen-win:not([hidden])');
+    assert.ok(await page.locator('#claim').isVisible(), 'claim offered');
+    assert.ok(await page.locator('#prize-amount').isVisible());
+    await context.close();
+  });
+}
+

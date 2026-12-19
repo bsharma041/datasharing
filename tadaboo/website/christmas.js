@@ -411,7 +411,7 @@
 
   var $ = function (id) { return document.getElementById(id); };
   var screens = ['screen-start', 'screen-play', 'screen-win', 'screen-lose', 'screen-closed'];
-  var status = null, giftList = [], giftImgs = [], sprites = {}, game = null, run = null;
+  var status = null, statusDay = '', giftList = [], giftImgs = [], sprites = {}, game = null, run = null;
   var rupee = function (n) { return '₹' + Number(n).toLocaleString('en-IN'); };
 
   // Each screen change moves keyboard focus to the new screen (its heading, or the game itself), never to <body>
@@ -460,7 +460,7 @@
   // Prizes are released per IST day (Worker /game/status: left = today, season = whole sale, lastDay). An older
   // status without `season` is read as season totals.
   function pacedToday(n) { return !!(status && status.season && !status.lastDay && status.season[n] > 0); }
-  function moreTomorrow(n) { return pacedToday(n) && status.left && status.left[n] <= 0; }
+  function moreTomorrow(n) { return pacedToday(n) && status.left && status.left[n] <= 0 && statusDay === R.istDay(now()); }
   function todayGoneCopy(n) {
     return "Today's " + rupee(LV[n].amount) + ' prizes are all claimed. New prizes come every day, so come back tomorrow! Your 10% Christmas discount still applies.';
   }
@@ -519,6 +519,7 @@
 
   function play(level) {
     if (!guard()) return;
+    loadStatus();                                   // prizes are released per IST day: read today's count for this run
     if (game) { game.destroy(); game = null; }
     var cfg = LEVEL_CFG[level];
     run = { level: level, token: null, tokenP: null, ended: false };
@@ -608,7 +609,10 @@
   }
 
   function prize(thisRun, how, quiet) {
-    var n = thisRun.level, l = LV[n], soldOut = !!(status && status.left && status.left[n] <= 0);
+    // A "0 left" read on an earlier IST day says nothing about today (prizes are released daily): then only a season
+    // total of 0 counts, and the claim's own answer (409 sold-out, today) decides.
+    var n = thisRun.level, l = LV[n], fresh = statusDay === R.istDay(now());
+    var soldOut = !!(status && (fresh ? status.left && status.left[n] <= 0 : status.season && status.season[n] <= 0));
     if (game) { game.destroy(); game = null; }
     var card = $('prize');
     card.dataset.level = n;
@@ -694,7 +698,10 @@
   });
   $('pause-btn').addEventListener('click', pause);
   $('resume-btn').addEventListener('click', resume);
-  document.addEventListener('visibilitychange', function () { if (document.hidden) pause(); });
+  document.addEventListener('visibilitychange', function () {
+    if (document.hidden) pause();
+    else if (statusDay && statusDay !== R.istDay(now())) loadStatus();   // back on a new IST day: new prizes
+  });
   window.addEventListener('keydown', function (e) { if ((e.key === 'Escape' || e.key === 'p' || e.key === 'P') && !$('screen-play').hidden) { if ($('paused').hidden) pause(); else resume(); } });
   window.addEventListener('resize', function () { if (game) game.resize(); });
 
@@ -904,12 +911,17 @@
     return Promise.all(pick.map(function (g) { return loadImg(g.img, g.name); }));
   }).then(function (ims) { giftImgs = ims.filter(Boolean); renderGiftRow(); }).catch(function () { /* plain boxes instead */ });
 
-  if (API) api('/game/status').then(function (r) {
-    if (!r.ok) return;
-    status = r.body;
-    if (status.open === false) { var w = windowState(); return showClosed(w === 'before' ? 'before' : 'after'); }
-    if ($('screen-start').hidden === false) renderLevels();
-  }, function () { /* offline: play anyway, counts hidden */ });
+  function loadStatus() {
+    if (!API) return;
+    var day = R.istDay(now());
+    api('/game/status').then(function (r) {
+      if (!r.ok) return;
+      status = r.body; statusDay = day;
+      if (status.open === false) { var w = windowState(); return showClosed(w === 'before' ? 'before' : 'after'); }
+      if ($('screen-start').hidden === false) renderLevels();
+    }, function () { /* offline: play anyway; a stale count never hides a claim (prize()) */ });
+  }
+  loadStatus();
 
   if (TEST) {
     window.__sleigh = {
