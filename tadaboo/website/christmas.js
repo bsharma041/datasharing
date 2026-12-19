@@ -791,7 +791,8 @@
         }
         if (r.status === 429 && b.error === 'too-many') {
           $('prize-amount').hidden = true;
-          return claimDone(level, "Lots of prizes have been saved from this internet connection today, so this one can't be saved. Please play again tomorrow.", true);
+          return claimDone(level, "Lots of prizes have been saved from this internet connection today, so this one can't be saved." +
+            (R.istDay(now()) < R.WINDOW.to ? ' Please play again tomorrow.' : ''), true);
         }
         if (r.status === 409 && b.error === 'ticket-used') {
           store(TICKET_KEY, null);

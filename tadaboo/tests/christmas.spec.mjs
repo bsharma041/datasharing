@@ -716,7 +716,7 @@ test('policies page has the Santa offer terms block with its anchor', { skip }, 
   assert.ok(m, 'section #santa-terms');
   const t = flat(m[1].replace(/<[^>]+>/g, ' '));
   for (const re of [/one Santa code per mobile number/i, /single use/i, /one code per order/i, /delivery address/i, /after the Christmas 10%/i,
-    /11:59 pm.*31 December 2026/i, /while prizes last/i, /released each day/i, /carry over/i, /Chocolate Bar Squishy/, /Dumpling/, /7 Pcs Aesthetic/]) assert.match(t, re);
+    /11:59 pm.*31 December 2026/i, /while prizes last/i, /released each day/i, /carry over/i, /next day, until 31 December/i, /Chocolate Bar Squishy/, /Dumpling/, /7 Pcs Aesthetic/]) assert.match(t, re);
   assert.match(html, /href="#santa-terms"/, 'in the page contents');
   assert.match(html, /Last updated: 18 December 2026/);
 });
@@ -849,3 +849,14 @@ for (const refresh of ['fresh', 'fails']) {
   });
 }
 
+test('IP-cap message on 31 Dec does not say tomorrow', { skip }, async () => {
+  const { page, context } = await winL1({ now: '2026-12-31T20:00:00%2B05:30', claim: (r) => r.fulfill({ status: 429, json: { success: false, error: 'too-many' } }) });
+  await page.locator('#claim').click();
+  await page.locator('#gate-phone').fill('9876543210');
+  await page.locator('#gate-go').click();
+  await page.waitForSelector('#claim-msg');
+  const t = await page.locator('#claim-msg').textContent();
+  assert.match(t, /Lots of prizes have been saved from this internet connection today/);
+  assert.doesNotMatch(t, /tomorrow/);
+  await context.close();
+});
